@@ -1,7 +1,7 @@
-import { Copy, ExternalLink, ImagePlus, Lock, Phone, Star, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Copy, ExternalLink, ImagePlus, Loader2, Phone, Star, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { STORIES } from '../data/menu';
-import type { FilterCategory, Product, ProductCategory } from '../types';
+import type { CategoryItem, FilterCategory, Product, ProductCategory } from '../types';
 
 interface ProductModalProps {
   product: Product | null;
@@ -169,144 +169,23 @@ export function StoryModal({
   );
 }
 
-interface PinModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onVerify: (pin: string) => void;
-}
-
-export function PinModal({ isOpen, onClose, onVerify }: PinModalProps) {
-  const [pin, setPin] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setPin('');
-      const timer = setTimeout(() => inputRef.current?.focus(), 100);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-    >
-      <div className="bg-white rounded-[32px] max-w-sm w-full p-6 shadow-2xl text-center">
-        <div className="w-12 h-12 rounded-2xl bg-orange-100 text-brand flex items-center justify-center mx-auto mb-3">
-          <Lock className="w-6 h-6" />
-        </div>
-        <h3 className="text-xl font-black text-gray-900">Вход для администратора</h3>
-        <p className="text-xs text-gray-500 mt-1 mb-4">
-          Введите PIN-код для управления меню (по умолчанию:{' '}
-          <strong className="text-gray-800">1234</strong>)
-        </p>
-        <input
-          ref={inputRef}
-          type="password"
-          maxLength={6}
-          value={pin}
-          onChange={(e) => setPin(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') onVerify(pin);
-          }}
-          placeholder="••••"
-          className="w-full text-center tracking-[0.5em] text-2xl font-black py-3 bg-gray-100 rounded-2xl focus:bg-white focus:ring-2 focus:ring-brand/30 border border-transparent focus:border-brand outline-none mb-4"
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm rounded-2xl"
-          >
-            Отмена
-          </button>
-          <button
-            type="button"
-            onClick={() => onVerify(pin)}
-            className="flex-1 py-3 bg-brand hover:bg-brand-hover text-white font-extrabold text-sm rounded-2xl shadow-fire"
-          >
-            Войти
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface ChangePinModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSave: (newPin: string) => void;
-}
-
-export function ChangePinModal({ isOpen, onClose, onSave }: ChangePinModalProps) {
-  const [newPin, setNewPin] = useState('');
-
-  useEffect(() => {
-    if (isOpen) setNewPin('');
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-    >
-      <div className="bg-white rounded-[32px] max-w-sm w-full p-6 shadow-2xl text-center">
-        <h3 className="text-xl font-black text-gray-900 mb-1">Новый PIN-код</h3>
-        <p className="text-xs text-gray-500 mb-4">
-          Придумайте 4-значный код для входа в админ-панель
-        </p>
-        <input
-          type="text"
-          maxLength={6}
-          value={newPin}
-          onChange={(e) => setNewPin(e.target.value)}
-          placeholder="Новый PIN"
-          className="w-full text-center tracking-[0.3em] text-xl font-black py-3 bg-gray-100 rounded-2xl focus:bg-white focus:ring-2 focus:ring-brand/30 border border-transparent focus:border-brand outline-none mb-4"
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm rounded-2xl"
-          >
-            Отмена
-          </button>
-          <button
-            type="button"
-            onClick={() => onSave(newPin)}
-            className="flex-1 py-3 bg-brand hover:bg-brand-hover text-white font-extrabold text-sm rounded-2xl"
-          >
-            Сохранить
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 interface MenuEditorModalProps {
   isOpen: boolean;
   editingProduct: Product | null;
+  categories: CategoryItem[];
   onClose: () => void;
-  onSave: (data: Omit<Product, 'id'>, existingId?: number) => void;
+  onSave: (data: Omit<Product, 'id'>, existingId?: number) => Promise<void> | void;
+  onUploadPhoto: (file: File) => Promise<string>;
   onNotify: (msg: string) => void;
 }
 
 export function MenuEditorModal({
   isOpen,
   editingProduct,
+  categories,
   onClose,
   onSave,
+  onUploadPhoto,
   onNotify,
 }: MenuEditorModalProps) {
   const [name, setName] = useState('');
@@ -318,11 +197,33 @@ export function MenuEditorModal({
   const [image, setImage] = useState('');
   const [badge, setBadge] = useState('');
   const [desc, setDesc] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const categoryOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [];
+    for (const cat of categories) {
+      if (cat.id === 'mangal_all') {
+        options.push({ value: 'shashlik', label: `${cat.name} — Шашлык` });
+        options.push({ value: 'lula', label: `${cat.name} — Люля-кебаб` });
+        options.push({ value: 'grill_veg', label: `${cat.name} — Овощи` });
+        options.push({ value: 'mangal_all', label: `${cat.name} — Общее` });
+      } else {
+        options.push({ value: cat.id, label: cat.name });
+      }
+    }
+    if (options.length === 0) {
+      options.push({ value: 'shashlik', label: 'Мангал — Шашлык' });
+    }
+    return options;
+  }, [categories]);
 
   useEffect(() => {
     if (!isOpen) return;
     if (fileInputRef.current) fileInputRef.current.value = '';
+    setUploadingPhoto(false);
+    setSaving(false);
     if (editingProduct) {
       setName(editingProduct.name);
       setCategory(editingProduct.category);
@@ -335,7 +236,7 @@ export function MenuEditorModal({
       setDesc(editingProduct.desc || '');
     } else {
       setName('');
-      setCategory('shashlik');
+      setCategory(categoryOptions[0]?.value || 'shashlik');
       setWeight('250 г');
       setPrice('');
       setOldPrice('');
@@ -344,83 +245,79 @@ export function MenuEditorModal({
       setBadge('Новинка');
       setDesc('');
     }
-  }, [isOpen, editingProduct]);
+  }, [isOpen, editingProduct, categoryOptions]);
 
   if (!isOpen) return null;
 
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result;
-      if (typeof result !== 'string') return;
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 800;
-        let w = img.width;
-        let h = img.height;
-        if (w > maxDim || h > maxDim) {
-          if (w > h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, w, h);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
-          setImage(compressedDataUrl);
-          onNotify('📸 Фото загружено');
-        }
-      };
-      img.src = result;
-    };
-    reader.readAsDataURL(file);
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      onNotify('Разрешены только фото JPG, PNG, WEBP или GIF');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onNotify('Максимальный размер фото — 5 МБ');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const publicUrl = await onUploadPhoto(file);
+      setImage(publicUrl);
+      onNotify('📸 Фото загружено в облачное хранилище');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Не удалось загрузить фото');
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleRemovePhoto = () => {
     setImage('');
     if (fileInputRef.current) fileInputRef.current.value = '';
-    onNotify('🗑️ Фото блюда удалено');
+    onNotify('🗑️ Фото убрано из карточки блюда');
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const trimmedName = name.trim();
-    const numPrice = Number(price);
+    const numPrice = Math.round(Number(price));
     if (!trimmedName || !numPrice || numPrice <= 0) {
       onNotify('Укажите название и корректную цену');
       return;
     }
-    const numOldPrice = Number(oldPrice);
-    onSave(
-      {
-        name: trimmedName,
-        category,
-        weight: weight.trim(),
-        price: numPrice,
-        oldPrice: numOldPrice > numPrice ? numOldPrice : null,
-        emoji: emoji.trim() || '🔥',
-        image: image.trim() || null,
-        badge: badge.trim() || null,
-        desc: desc.trim(),
-        popular: 95,
-      },
-      editingProduct?.id
-    );
+    if (uploadingPhoto || saving) return;
+
+    const numOldPrice = Math.round(Number(oldPrice));
+    setSaving(true);
+    try {
+      await onSave(
+        {
+          name: trimmedName,
+          category,
+          weight: weight.trim(),
+          price: numPrice,
+          oldPrice: numOldPrice > numPrice ? numOldPrice : null,
+          emoji: emoji.trim() || '🔥',
+          image: image.trim() || null,
+          badge: badge.trim() || null,
+          desc: desc.trim(),
+          popular: editingProduct?.popular ?? 95,
+        },
+        editingProduct?.id
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !saving && !uploadingPhoto) onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
     >
@@ -432,6 +329,7 @@ export function MenuEditorModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={saving}
             aria-label="Закрыть"
             className="w-8 h-8 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center text-gray-600"
           >
@@ -461,14 +359,14 @@ export function MenuEditorModal({
                 onChange={(e) => setCategory(e.target.value as ProductCategory)}
                 className="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30"
               >
-                <option value="first_courses">Первые блюда</option>
-                <option value="second_courses">Вторые блюда</option>
-                <option value="shashlik">Мангал — Шашлык</option>
-                <option value="lula">Мангал — Люля-кебаб</option>
-                <option value="grill_veg">Мангал — Овощи</option>
-                <option value="salads">Салаты</option>
-                <option value="sauces">Соусы</option>
-                <option value="drinks">Напитки</option>
+                {categoryOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+                {!categoryOptions.some((opt) => opt.value === category) && (
+                  <option value={category}>{category}</option>
+                )}
               </select>
             </div>
             <div>
@@ -520,17 +418,26 @@ export function MenuEditorModal({
             </div>
             <div className="col-span-2">
               <label className="text-xs font-bold text-gray-500 block mb-1">
-                Фото блюда (файл или URL)
+                Фото блюда (с компьютера или URL)
               </label>
               <div className="flex items-center gap-2">
-                <label className="flex-1 cursor-pointer bg-orange-50 hover:bg-orange-100 text-brand border border-orange-200 font-bold text-xs px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors">
-                  <ImagePlus className="w-4 h-4" />
-                  <span>Загрузить фото</span>
+                <label
+                  className={`flex-1 cursor-pointer bg-orange-50 hover:bg-orange-100 text-brand border border-orange-200 font-bold text-xs px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors ${
+                    uploadingPhoto ? 'opacity-60 pointer-events-none' : ''
+                  }`}
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4" />
+                  )}
+                  <span>{uploadingPhoto ? 'Загрузка...' : 'Загрузить фото'}</span>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleImageUpload}
+                    disabled={uploadingPhoto}
                     className="hidden"
                   />
                 </label>
@@ -606,9 +513,11 @@ export function MenuEditorModal({
         <button
           type="button"
           onClick={handleSubmit}
-          className="w-full mt-5 bg-brand hover:bg-brand-hover text-white font-extrabold py-3.5 rounded-2xl shadow-fire transition-all"
+          disabled={uploadingPhoto || saving}
+          className="w-full mt-5 bg-brand hover:bg-brand-hover disabled:opacity-60 text-white font-extrabold py-3.5 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2"
         >
-          Сохранить блюдо
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+          <span>{saving ? 'Сохранение...' : 'Сохранить блюдо'}</span>
         </button>
       </div>
     </div>

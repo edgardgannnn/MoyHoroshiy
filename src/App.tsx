@@ -6,13 +6,13 @@
 import {
   ExternalLink,
   Flame,
-  KeyRound,
+  FolderKanban,
+  LogOut,
   Pencil,
   Phone,
   Plus,
   PlusCircle,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -20,55 +20,45 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AdminDashboardView,
+  AdminLoginView,
+  CategoryManagerModal,
+} from './components/AdminPanel';
 import { CartDrawer } from './components/CartDrawer';
 import {
-  ChangePinModal,
   ContactsModal,
   MenuEditorModal,
-  PinModal,
   ProductModal,
   YandexReviewsModal,
 } from './components/Modals';
 import {
-  CATEGORIES,
+  CATEGORIES as DEFAULT_CATEGORIES,
   CATEGORY_TITLES,
   DEFAULT_PRODUCTS,
   GIFT_THRESHOLD,
 } from './data/menu';
-import type { FilterCategory, Product, SortOption } from './types';
+import {
+  type AuthSession,
+  getBrowserSupabase,
+  getPublicConfig,
+  loadSavedSession,
+  saveSession,
+} from './lib/supabase';
+import type { CategoryItem, FilterCategory, Product, SortOption } from './types';
 
-const MENU_VERSION = '3';
-
-function loadInitialProducts(): Product[] {
-  try {
-    const raw = localStorage.getItem('mh_products');
-    const version = localStorage.getItem('mh_menu_version');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        if (version !== MENU_VERSION) {
-          const existingIds = new Set(parsed.map((p: Product) => p.id));
-          const addedDefaults = DEFAULT_PRODUCTS.filter(
-            (p) => p.id >= 15 && !existingIds.has(p.id)
-          );
-          const merged = [...parsed, ...addedDefaults];
-          localStorage.setItem('mh_menu_version', MENU_VERSION);
-          localStorage.setItem('mh_products', JSON.stringify(merged));
-          return merged;
-        }
-        return parsed;
-      }
-    }
-    localStorage.setItem('mh_menu_version', MENU_VERSION);
-  } catch {
-    // Fallback to default products if localStorage is unavailable or malformed
-  }
-  return [...DEFAULT_PRODUCTS];
+function isAdminLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.pathname === '/admin' ||
+    window.location.pathname.startsWith('/admin/') ||
+    window.location.hash === '#/admin'
+  );
 }
 
-function loadInitialCart(): Record<number, number> {
+function loadSessionCart(): Record<number, number> {
   try {
-    const raw = localStorage.getItem('mh_cart');
+    const raw = window.sessionStorage.getItem('mh_session_cart');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') return parsed;
@@ -79,9 +69,31 @@ function loadInitialCart(): Record<number, number> {
   return {};
 }
 
+const DEFAULT_STORE_CATEGORIES: CategoryItem[] = DEFAULT_CATEGORIES.filter(
+  (c) => c.id !== 'all'
+).map((c, idx) => ({
+  id: c.id,
+  name: c.name,
+  icon: c.icon,
+  sortOrder: idx + 1,
+  isVisible: true,
+}));
+
 export default function App() {
-  const [products, setProducts] = useState<Product[]>(loadInitialProducts);
-  const [cart, setCart] = useState<Record<number, number>>(loadInitialCart);
+  const [routeMode, setRouteMode] = useState<'storefront' | 'admin'>(() =>
+    isAdminLocation() ? 'admin' : 'storefront'
+  );
+  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadSavedSession());
+  const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(loadSavedSession()));
+
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_STORE_CATEGORIES);
+  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>(
+    DEFAULT_STORE_CATEGORIES
+  );
+
+  const [cart, setCart] = useState<Record<number, number>>(loadSessionCart);
   const [currentCategory, setCurrentCategory] = useState<FilterCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyDiscounts, setOnlyDiscounts] = useState(false);
@@ -91,21 +103,11 @@ export default function App() {
 
   const [cartOpen, setCartOpen] = useState(false);
   const [activeOrderNumber, setActiveOrderNumber] = useState<number | null>(null);
-
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminPin, setAdminPin] = useState<string>(() => {
-    try {
-      return localStorage.getItem('mh_admin_pin') || '1234';
-    } catch {
-      return '1234';
-    }
-  });
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [changePinModalOpen, setChangePinModalOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [contactsModalOpen, setContactsModalOpen] = useState(false);
   const [yandexModalOpen, setYandexModalOpen] = useState(false);
 
@@ -113,18 +115,22 @@ export default function App() {
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const adminBannerRef = useRef<HTMLElement>(null);
+  const menuSectionRef = useRef<HTMLElement>(null);
+
+  const isAdmin = Boolean(authSession?.accessToken && authSession?.user?.email);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setToastVisible(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastVisible(false);
+    }, 2800);
+  }, []);
 
   useEffect(() => {
     try {
-      localStorage.setItem('mh_products', JSON.stringify(products));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [products]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('mh_cart', JSON.stringify(cart));
+      window.sessionStorage.setItem('mh_session_cart', JSON.stringify(cart));
     } catch {
       // Ignore storage quota errors
     }
@@ -136,14 +142,372 @@ export default function App() {
     };
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    setToastVisible(true);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => {
-      setToastVisible(false);
-    }, 2600);
+  useEffect(() => {
+    const syncRoute = () => {
+      setRouteMode(isAdminLocation() ? 'admin' : 'storefront');
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
   }, []);
+
+  const navigateTo = useCallback((target: 'storefront' | 'admin') => {
+    setRouteMode(target);
+    const nextPath = target === 'admin' ? '/admin' : '/';
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState({}, '', nextPath);
+    }
+  }, []);
+
+  const fetchPublicMenu = useCallback(async () => {
+    try {
+      const res = await fetch('/api/menu');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        configured?: boolean;
+        categories?: CategoryItem[];
+        products?: Product[];
+      };
+      if (typeof data.configured === 'boolean') {
+        setSupabaseConfigured(data.configured);
+      }
+      if (Array.isArray(data.categories) && data.categories.length > 0) {
+        setCategories(data.categories);
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(data.products);
+      }
+    } catch {
+      // Keep current menu on transient network error
+    }
+  }, []);
+
+  const refreshAuthSession = useCallback(async (current: AuthSession): Promise<AuthSession | null> => {
+    if (!current.refreshToken) return null;
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      });
+      if (!res.ok) return null;
+      const next = (await res.json()) as AuthSession;
+      saveSession(next);
+      setAuthSession(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const adminFetch = useCallback(
+    async (url: string, init: RequestInit = {}): Promise<Response> => {
+      if (!authSession) {
+        throw new Error('Сессия не найдена. Авторизуйтесь заново.');
+      }
+
+      const headers = new Headers(init.headers);
+      headers.set('Authorization', `Bearer ${authSession.accessToken}`);
+      let res = await fetch(url, { ...init, headers });
+
+      if (res.status === 401 && authSession.refreshToken) {
+        const refreshed = await refreshAuthSession(authSession);
+        if (refreshed) {
+          headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
+          res = await fetch(url, { ...init, headers });
+        } else {
+          saveSession(null);
+          setAuthSession(null);
+        }
+      }
+
+      return res;
+    },
+    [authSession, refreshAuthSession]
+  );
+
+  const fetchAdminMenu = useCallback(async () => {
+    if (!authSession) return;
+    try {
+      const res = await adminFetch('/api/admin/menu');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        categories?: CategoryItem[];
+        products?: Product[];
+      };
+      if (Array.isArray(data.categories)) {
+        setAdminCategories(data.categories);
+        setCategories(data.categories.filter((c) => c.isVisible !== false));
+      }
+      if (Array.isArray(data.products)) {
+        setProducts(data.products);
+      }
+    } catch {
+      // Ignore error
+    }
+  }, [adminFetch, authSession]);
+
+  useEffect(() => {
+    let active = true;
+
+    getPublicConfig()
+      .then((cfg) => {
+        if (active) setSupabaseConfigured(cfg.configured);
+      })
+      .catch(() => {
+        // Ignore
+      });
+
+    fetchPublicMenu();
+
+    return () => {
+      active = false;
+    };
+  }, [fetchPublicMenu]);
+
+  useEffect(() => {
+    let active = true;
+    const saved = loadSavedSession();
+    if (!saved) {
+      setAuthChecking(false);
+      return;
+    }
+
+    fetch('/api/admin/me', {
+      headers: { Authorization: `Bearer ${saved.accessToken}` },
+    })
+      .then(async (res) => {
+        if (res.ok) return saved;
+        if (res.status === 401) {
+          return await refreshAuthSession(saved);
+        }
+        return null;
+      })
+      .then((validSession) => {
+        if (!active) return;
+        if (validSession) {
+          setAuthSession(validSession);
+        } else {
+          saveSession(null);
+          setAuthSession(null);
+        }
+      })
+      .catch(() => {
+        // Keep current state
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshAuthSession]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchAdminMenu();
+    }
+  }, [isAdmin, fetchAdminMenu]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let cleanupChannel: (() => void) | undefined;
+
+    getBrowserSupabase().then((client) => {
+      if (cancelled || !client) return;
+
+      const channel = client
+        .channel('public-menu-sync')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'products' },
+          () => {
+            fetchPublicMenu();
+            if (isAdmin) fetchAdminMenu();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'categories' },
+          () => {
+            fetchPublicMenu();
+            if (isAdmin) fetchAdminMenu();
+          }
+        )
+        .subscribe();
+
+      cleanupChannel = () => {
+        client.removeChannel(channel);
+      };
+    });
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        fetchPublicMenu();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      if (cleanupChannel) cleanupChannel();
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [fetchPublicMenu, fetchAdminMenu, isAdmin]);
+
+  const handleLoginOwner = async (email: string, password: string) => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = (await res.json()) as Partial<AuthSession> & { error?: string };
+    if (!res.ok || !data.accessToken || !data.user) {
+      throw new Error(data.error || 'Неверный логин или пароль');
+    }
+
+    const session: AuthSession = {
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken || '',
+      expiresAt: data.expiresAt,
+      user: data.user,
+    };
+    saveSession(session);
+    setAuthSession(session);
+    showToast('🔓 Вы вошли как владелец');
+  };
+
+  const handleLogoutAdmin = () => {
+    saveSession(null);
+    setAuthSession(null);
+    setEditorOpen(false);
+    setCategoryManagerOpen(false);
+    navigateTo('storefront');
+    showToast('Вы вышли из панели владельца');
+  };
+
+  const handleUploadPhoto = async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await adminFetch('/api/admin/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    const data = (await res.json()) as { url?: string; error?: string };
+    if (!res.ok || !data.url) {
+      throw new Error(data.error || 'Ошибка загрузки фотографии');
+    }
+    return data.url;
+  };
+
+  const handleOpenEditor = (product: Product | null = null) => {
+    setEditingProduct(product);
+    setEditorOpen(true);
+  };
+
+  const handleSaveProduct = async (data: Omit<Product, 'id'>, existingId?: number) => {
+    const url = existingId ? `/api/admin/products/${existingId}` : '/api/admin/products';
+    const method = existingId ? 'PUT' : 'POST';
+
+    const res = await adminFetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const body = (await res.json()) as { product?: Product; error?: string };
+    if (!res.ok || !body.product) {
+      const msg = body.error || 'Не удалось сохранить блюдо';
+      showToast(`❌ ${msg}`);
+      throw new Error(msg);
+    }
+
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    setEditorOpen(false);
+    showToast(existingId ? '✅ Блюдо обновлено' : '✅ Новое блюдо добавлено в меню');
+  };
+
+  const handleDeleteProduct = async (id: number) => {
+    const res = await adminFetch(`/api/admin/products/${id}`, {
+      method: 'DELETE',
+    });
+    const body = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showToast(`❌ ${body.error || 'Не удалось удалить блюдо'}`);
+      return;
+    }
+
+    setCart((prev) => {
+      const copy = { ...prev };
+      delete copy[id];
+      return copy;
+    });
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    showToast('🗑️ Блюдо удалено из меню');
+  };
+
+  const handleCreateCategory = async (data: {
+    name: string;
+    icon: string;
+    isVisible: boolean;
+  }) => {
+    const res = await adminFetch('/api/admin/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const body = (await res.json()) as { category?: CategoryItem; error?: string };
+    if (!res.ok || !body.category) {
+      const msg = body.error || 'Не удалось создать категорию';
+      showToast(`❌ ${msg}`);
+      throw new Error(msg);
+    }
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    showToast('✅ Категория добавлена');
+  };
+
+  const handleUpdateCategory = async (
+    dbId: number,
+    data: { name: string; icon: string; sortOrder: number; isVisible: boolean }
+  ) => {
+    const res = await adminFetch(`/api/admin/categories/${dbId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const body = (await res.json()) as { category?: CategoryItem; error?: string };
+    if (!res.ok || !body.category) {
+      const msg = body.error || 'Не удалось обновить категорию';
+      showToast(`❌ ${msg}`);
+      throw new Error(msg);
+    }
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    showToast('✅ Категория обновлена');
+  };
+
+  const handleDeleteCategory = async (dbId: number) => {
+    const res = await adminFetch(`/api/admin/categories/${dbId}`, {
+      method: 'DELETE',
+    });
+    const body = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showToast(`❌ ${body.error || 'Не удалось удалить категорию'}`);
+      return;
+    }
+    if (
+      currentCategory !== 'all' &&
+      adminCategories.some((c) => c.dbId === dbId && c.id === currentCategory)
+    ) {
+      setCurrentCategory('all');
+    }
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    showToast('🗑️ Категория удалена');
+  };
 
   const selectCategory = useCallback((catId: FilterCategory) => {
     setCurrentCategory(catId);
@@ -153,7 +517,7 @@ export default function App() {
     const query = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
       if (currentCategory === 'mangal_all') {
-        if (!['shashlik', 'lula', 'grill_veg'].includes(p.category)) return false;
+        if (!['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category)) return false;
       } else if (currentCategory !== 'all' && p.category !== currentCategory) {
         return false;
       }
@@ -244,142 +608,134 @@ export default function App() {
     }
   }, [promoInput, showToast]);
 
-  const checkout = useCallback(() => {
-    const orderNum = Math.floor(1000 + Math.random() * 9000);
+  const checkout = useCallback(async () => {
+    const items = Object.entries(cart)
+      .map(([id, qty]) => ({ id: Number(id), qty }))
+      .filter((entry) => entry.qty > 0);
+
+    if (items.length === 0) return;
+
+    let orderNum = Math.floor(1000 + Math.random() * 9000);
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items,
+          promoCode: promoApplied ? 'MANGAL20' : undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { orderNumber?: number };
+        if (data.orderNumber) orderNum = data.orderNumber;
+      }
+    } catch {
+      // Fallback order number if network fails
+    }
+
     setActiveOrderNumber(orderNum);
     setCart({});
     setCartOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(`🔥 Заказ #${orderNum} передан на мангал!`);
-  }, [showToast]);
-
-  const handleEditModeButtonClick = () => {
-    if (isAdmin) {
-      adminBannerRef.current?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      setPinModalOpen(true);
-    }
-  };
-
-  const handleVerifyPin = (entered: string) => {
-    if (entered.trim() === adminPin) {
-      setIsAdmin(true);
-      setPinModalOpen(false);
-      showToast('🔓 Режим администратора активирован');
-    } else {
-      showToast('❌ Неверный PIN-код');
-    }
-  };
-
-  const handleLogoutAdmin = () => {
-    setIsAdmin(false);
-    showToast('Вы вышли из режима администратора');
-  };
-
-  const handleSaveNewPin = (nextPin: string) => {
-    const trimmed = nextPin.trim();
-    if (trimmed.length < 4) {
-      showToast('PIN должен содержать минимум 4 символа');
-      return;
-    }
-    setAdminPin(trimmed);
-    try {
-      localStorage.setItem('mh_admin_pin', trimmed);
-    } catch {
-      // Ignore storage error
-    }
-    setChangePinModalOpen(false);
-    showToast('✅ Новый PIN-код сохранён');
-  };
-
-  const handleOpenEditor = (product: Product | null = null) => {
-    setEditingProduct(product);
-    setEditorOpen(true);
-  };
-
-  const handleSaveProduct = (data: Omit<Product, 'id'>, existingId?: number) => {
-    if (existingId) {
-      setProducts((prev) =>
-        prev.map((p) => (p.id === existingId ? { ...p, ...data } : p))
-      );
-      showToast('✅ Блюдо обновлено');
-    } else {
-      setProducts((prev) => {
-        const newId = prev.length ? Math.max(...prev.map((p) => p.id)) + 1 : 1;
-        return [{ id: newId, ...data }, ...prev];
-      });
-      showToast('✅ Новое блюдо добавлено в меню');
-    }
-    setEditorOpen(false);
-  };
-
-  const handleDeleteProduct = (id: number) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id));
-    setCart((prev) => {
-      const copy = { ...prev };
-      delete copy[id];
-      return copy;
-    });
-    showToast('🗑️ Позиция удалена из меню');
-  };
-
-  const handleResetDefaultMenu = () => {
-    setProducts([...DEFAULT_PRODUCTS]);
-    showToast('🔄 Исходное меню восстановлено');
-  };
+  }, [cart, promoApplied, showToast]);
 
   const isMangalActive = ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(
     currentCategory
   );
 
-  const menuSectionRef = useRef<HTMLElement>(null);
-
-  const MENU_SECTIONS: Array<{
-    id: FilterCategory;
-    title: string;
-    icon: string;
-    match: (p: Product) => boolean;
-  }> = useMemo(
-    () => [
-      {
-        id: 'first_courses',
-        title: 'Первые блюда',
-        icon: '🍲',
-        match: (p) => p.category === 'first_courses',
-      },
-      {
-        id: 'second_courses',
-        title: 'Вторые блюда',
-        icon: '🍛',
-        match: (p) => p.category === 'second_courses',
-      },
-      {
-        id: 'mangal_all',
-        title: 'Мангал',
-        icon: '🔥',
-        match: (p) => ['shashlik', 'lula', 'grill_veg'].includes(p.category),
-      },
-      {
-        id: 'salads',
-        title: 'Салаты',
-        icon: '🥗',
-        match: (p) => p.category === 'salads',
-      },
-      {
-        id: 'sauces',
-        title: 'Соусы',
-        icon: '🍅',
-        match: (p) => p.category === 'sauces',
-      },
-      {
-        id: 'drinks',
-        title: 'Напитки',
-        icon: '🥤',
-        match: (p) => p.category === 'drinks',
-      },
-    ],
-    []
+  const categoryBarItems: CategoryItem[] = useMemo(
+    () => [{ id: 'all', name: 'Всё меню', icon: '🍽️' }, ...categories],
+    [categories]
   );
+
+  const dynamicCategoryTitles: Record<string, string> = useMemo(() => {
+    const map: Record<string, string> = { ...CATEGORY_TITLES };
+    for (const c of categories) {
+      map[c.id] = c.name;
+    }
+    return map;
+  }, [categories]);
+
+  const MENU_SECTIONS = useMemo(
+    () =>
+      categories.map((cat) => ({
+        id: cat.id,
+        title: cat.name,
+        icon: cat.icon,
+        match: (p: Product) =>
+          cat.id === 'mangal_all'
+            ? ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category)
+            : p.category === cat.id,
+      })),
+    [categories]
+  );
+
+  if (routeMode === 'admin') {
+    if (authChecking) {
+      return (
+        <div className="min-h-screen bg-brand-surface flex items-center justify-center p-6">
+          <div className="text-sm font-bold text-gray-500">Проверка авторизации...</div>
+        </div>
+      );
+    }
+
+    if (!isAdmin || !authSession) {
+      return (
+        <>
+          <AdminLoginView
+            supabaseConfigured={supabaseConfigured}
+            onLogin={handleLoginOwner}
+            onBackToStore={() => navigateTo('storefront')}
+          />
+          <div
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-2xl shadow-2xl border border-white/10 transition-all duration-300 pointer-events-none flex items-center gap-2 ${
+              toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+            }`}
+          >
+            <span>{toastMessage}</span>
+          </div>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <AdminDashboardView
+          adminUser={authSession.user}
+          products={products}
+          categories={adminCategories}
+          onOpenStorefrontWithAdmin={() => navigateTo('storefront')}
+          onAddProduct={() => handleOpenEditor(null)}
+          onEditProduct={(p) => handleOpenEditor(p)}
+          onDeleteProduct={handleDeleteProduct}
+          onCreateCategory={handleCreateCategory}
+          onUpdateCategory={handleUpdateCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onLogout={handleLogoutAdmin}
+          onNotify={showToast}
+        />
+
+        <MenuEditorModal
+          isOpen={editorOpen}
+          editingProduct={editingProduct}
+          categories={adminCategories}
+          onClose={() => setEditorOpen(false)}
+          onSave={handleSaveProduct}
+          onUploadPhoto={handleUploadPhoto}
+          onNotify={showToast}
+        />
+
+        <div
+          className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-2xl shadow-2xl border border-white/10 transition-all duration-300 pointer-events-none flex items-center gap-2 ${
+            toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+          }`}
+        >
+          <span>{toastMessage}</span>
+        </div>
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-brand-surface text-brand-dark font-sans antialiased">
@@ -486,19 +842,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Кнопка режима редактирования + Кнопка корзины */}
+            {/* Кнопка корзины (кнопка админ-панели скрыта от обычных посетителей) */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleEditModeButtonClick}
-                className="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm transition-all border border-gray-200/80"
-              >
-                <ShieldCheck className="w-4 h-4 text-brand" />
-                <span className="hidden sm:inline">
-                  {isAdmin ? 'Режим ред.' : 'Админ-панель'}
-                </span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => setCartOpen(true)}
@@ -692,7 +1037,7 @@ export default function App() {
         <section className="sticky top-[124px] md:top-[64px] z-30 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-6 border-b border-gray-200/60">
           <div className="flex items-center justify-between gap-4 relative">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
-              {CATEGORIES.map((cat) => {
+              {categoryBarItems.map((cat) => {
                 const active =
                   cat.id === 'mangal_all'
                     ? isMangalActive
@@ -719,7 +1064,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* ПАНЕЛЬ РЕЖИМА АДМИНИСТРАТОРА */}
+        {/* ПАНЕЛЬ РЕЖИМА АДМИНИСТРАТОРА (ВИДНА ТОЛЬКО АВТОРИЗОВАННОМУ ВЛАДЕЛЬЦУ) */}
         {isAdmin && (
           <section
             ref={adminBannerRef}
@@ -730,14 +1075,14 @@ export default function App() {
                 <SlidersHorizontal className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-black text-base">Режим администратора</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-black text-base">Режим владельца</span>
                   <span className="bg-brand text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
                     Активен
                   </span>
                 </div>
                 <p className="text-xs text-gray-300 mt-0.5">
-                  Добавляйте блюда с фото, меняйте цены и состав или удаляйте позиции
+                  {authSession?.user?.email} · изменения сразу сохраняются в облаке и обновляются у всех
                 </p>
               </div>
             </div>
@@ -752,27 +1097,26 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setChangePinModalOpen(true)}
-                title="Сменить PIN-код"
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5"
+                onClick={() => setCategoryManagerOpen(true)}
+                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5"
               >
-                <KeyRound className="w-3.5 h-3.5 text-orange-400" />
-                <span>PIN</span>
+                <FolderKanban className="w-4 h-4 text-orange-400" />
+                <span>Категории</span>
               </button>
               <button
                 type="button"
-                onClick={handleResetDefaultMenu}
-                title="Вернуть исходное меню"
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-red-500/20 text-gray-300 hover:text-red-300 font-bold text-xs sm:text-sm rounded-2xl transition-colors"
+                onClick={() => navigateTo('admin')}
+                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-xs sm:text-sm rounded-2xl transition-colors"
               >
-                Сброс
+                Панель
               </button>
               <button
                 type="button"
                 onClick={handleLogoutAdmin}
-                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors"
+                className="px-3.5 py-2.5 bg-white/10 hover:bg-red-500/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5"
               >
-                Выйти
+                <LogOut className="w-4 h-4" />
+                <span>Выйти</span>
               </button>
             </div>
           </section>
@@ -783,7 +1127,7 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div className="flex items-baseline gap-3">
               <h2 className="text-2xl sm:text-3xl font-black text-brand-dark tracking-tight">
-                {CATEGORY_TITLES[currentCategory] || 'Меню'}
+                {dynamicCategoryTitles[currentCategory] || 'Меню'}
               </h2>
               <span className="text-xs sm:text-sm font-semibold text-gray-400 bg-white px-2.5 py-1 rounded-full border border-gray-100 tabular-nums">
                 {filteredProducts.length} поз.
@@ -1149,28 +1493,30 @@ export default function App() {
         onAdd={(id) => changeQty(id, 1)}
       />
 
-      {/* МОДАЛЬНОЕ ОКНО ВХОДА В АДМИН-ПАНЕЛЬ (PIN) */}
-      <PinModal
-        isOpen={pinModalOpen}
-        onClose={() => setPinModalOpen(false)}
-        onVerify={handleVerifyPin}
-      />
-
-      {/* МОДАЛЬНОЕ ОКНО СМЕНЫ PIN */}
-      <ChangePinModal
-        isOpen={changePinModalOpen}
-        onClose={() => setChangePinModalOpen(false)}
-        onSave={handleSaveNewPin}
-      />
-
-      {/* МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ / РЕДАКТИРОВАНИЯ БЛЮДА */}
-      <MenuEditorModal
-        isOpen={editorOpen}
-        editingProduct={editingProduct}
-        onClose={() => setEditorOpen(false)}
-        onSave={handleSaveProduct}
-        onNotify={showToast}
-      />
+      {/* МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ / РЕДАКТИРОВАНИЯ БЛЮДА (ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА) */}
+      {isAdmin && (
+        <>
+          <MenuEditorModal
+            isOpen={editorOpen}
+            editingProduct={editingProduct}
+            categories={adminCategories}
+            onClose={() => setEditorOpen(false)}
+            onSave={handleSaveProduct}
+            onUploadPhoto={handleUploadPhoto}
+            onNotify={showToast}
+          />
+          <CategoryManagerModal
+            isOpen={categoryManagerOpen}
+            categories={adminCategories}
+            products={products}
+            onClose={() => setCategoryManagerOpen(false)}
+            onCreateCategory={handleCreateCategory}
+            onUpdateCategory={handleUpdateCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onNotify={showToast}
+          />
+        </>
+      )}
 
       {/* МОДАЛЬНОЕ ОКНО КОНТАКТНЫХ НОМЕРОВ */}
       <ContactsModal

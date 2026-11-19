@@ -1,14 +1,6 @@
-export type ProductCategory =
-  | 'first_courses'
-  | 'second_courses'
-  | 'shashlik'
-  | 'lula'
-  | 'grill_veg'
-  | 'salads'
-  | 'sauces'
-  | 'drinks';
+export type ProductCategory = string;
 
-export type FilterCategory = 'all' | 'mangal_all' | ProductCategory;
+export type FilterCategory = string;
 
 export type SortOption = 'popular' | 'cheap' | 'expensive';
 
@@ -27,9 +19,12 @@ export interface Product {
 }
 
 export interface CategoryItem {
-  id: string;
+  id: string; // slug
+  dbId?: number;
   name: string;
   icon: string;
+  sortOrder?: number;
+  isVisible?: boolean;
 }
 
 export interface StoryItem {
@@ -38,4 +33,9 @@ export interface StoryItem {
   text: string;
   cta: string;
   cat: FilterCategory;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
 }
