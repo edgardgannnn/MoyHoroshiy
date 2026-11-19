@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мой хороший — Доставка горячего шашлыка и салатов за 35 минут</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            DEFAULT: '#EA580C', // Огненно-терракотовый (жар углей) 
+                            hover: '#C2410C',
+                            light: '#FFF7ED',
+                            soft: '#FFEDD5',
+                            accent: '#16A34A',  // Свежая зелень для салатов
+                            dark: '#18181B',
+                            surface: '#F8F7F4'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif']
+                    },
+                    boxShadow: {
+                        'soft': '0 8px 30px rgba(0, 0, 0, 0.05)',
+                        'card': '0 4px 20px rgba(0, 0, 0, 0.03)',
+                        'fire': '0 10px 25px -5px rgba(234, 88, 12, 0.35)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        .animate-pulse-ring::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background-color: #16A34A;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-brand-surface text-brand-dark font-sans antialiased pb-28 md:pb-16 selection:bg-brand selection:text-white">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ ПРЕИМУЩЕСТВ (ТОП-БАР) -->
+    <div class="bg-brand-dark text-white text-xs py-2 px-4 hidden sm:block min-h-[32px]">
+        <div class="max-w-7xl mx-auto flex items-center justify-between"></div>
+    </div>
+
+    <!-- ГЛАВНАЯ ШАПКА (HEADER) -->
+    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-gray-200/60 transition-all">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between py-3 gap-3 sm:gap-6">
+                
+                <!-- Логотип -->
+                <div class="flex items-center gap-3 sm:gap-5 min-w-0">
+                    <a href="#" onclick="selectCategory('all'); return false;" class="flex items-center gap-2.5 group shrink-0">
+                        <div class="w-10 h-10 bg-gradient-to-br from-[#F97316] to-[#C2410C] rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-fire group-hover:scale-105 transition-transform">
+                            🔥
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="font-black text-lg sm:text-xl text-brand-dark tracking-tight leading-none">МОЙ <span class="text-brand">ХОРОШИЙ</span></span>
+                            <span class="text-[10px] font-bold text-gray-400 tracking-wider uppercase mt-0.5">горячим за 35 минут</span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Поиск (Десктоп) -->
+                <div class="flex-1 max-w-lg hidden md:block">
+                    <div class="relative group">
+                        <i data-lucide="search" class="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-brand transition-colors"></i>
+                        <input type="text" id="desktopSearchInput" oninput="handleSearch(this.value)" placeholder="Найти шашлык из шейки, люля, цезарь, соус..." 
+                               class="w-full pl-11 pr-10 py-2.5 bg-gray-100/90 border border-transparent rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/20 focus:border-brand focus:bg-white transition-all outline-none">
+                        <button id="clearSearchDesktop" onclick="handleSearch('')" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                            <i data-lucide="x-circle" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Кнопка режима редактирования + Кнопка корзины -->
+                <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <button id="editModeBtn" onclick="handleEditModeButtonClick()" class="flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm transition-all border border-gray-200/80">
+                        <i id="editModeBtnIcon" data-lucide="shield-check" class="w-4 h-4 text-brand"></i>
+                        <span class="hidden sm:inline" id="editModeBtnText">Админ-панель</span>
+                    </button>
+
+                    <button onclick="toggleCartDrawer()" class="hidden md:flex items-center gap-3 bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white font-bold px-5 py-2.5 rounded-2xl shadow-fire transition-all active:scale-95">
+                        <div class="relative">
+                            <i data-lucide="flame" class="w-5 h-5"></i>
+                            <span id="desktopCartBadge" class="hidden absolute -top-1.5 -right-1.5 bg-white text-brand text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow">0</span>
+                        </div>
+                        <div class="flex flex-col items-start leading-tight">
+                            <span id="cartButtonText" class="text-sm font-extrabold">Корзина</span>
+                            <span id="cartButtonSub" class="text-[10px] text-white/80 font-medium">Бесплатно</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Мобильная строка поиска -->
+            <div class="pb-3 md:hidden">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" id="mobileSearchInput" oninput="handleSearch(this.value)" placeholder="Поиск шашлыка, люля и салатов..." 
+                           class="w-full pl-10 pr-4 py-2.5 bg-gray-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/30 focus:bg-white outline-none transition-all">
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ТРЕКЕР АКТИВНОГО ЗАКАЗА -->
+    <div id="activeOrderBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <div class="bg-brand-dark text-white rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-white/10">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-brand flex items-center justify-center text-2xl shrink-0 animate-pulse">
+                    🔥
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="bg-orange-500/20 text-orange-400 text-xs font-bold px-2.5 py-0.5 rounded-full">На мангале • ~30 мин</span>
+                        <span class="text-xs text-gray-400" id="orderNumberLabel">Заказ #7421</span>
+                    </div>
+                    <h4 class="font-bold text-base sm:text-lg mt-1">Шашлычник Рустам уже снял шампуры с углей и пакует в фольгу</h4>
+                </div>
+            </div>
+            <button onclick="document.getElementById('activeOrderBanner').classList.add('hidden')" class="text-xs text-gray-400 hover:text-white underline self-end sm:self-center">
+                Скрыть
+            </button>
+        </div>
+    </div>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- БЛОК СТОРИС (STORIES) -->
+        <section class="mb-6">
+            <div class="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar py-1">
+                <button onclick="openStory(0)" class="flex flex-col items-center gap-2 shrink-0 group">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl p-[2.5px] bg-gradient-to-tr from-brand via-red-500 to-amber-400 group-hover:scale-105 transition-transform">
+                        <div class="w-full h-full bg-gradient-to-br from-orange-50 to-amber-100 rounded-[21px] flex flex-col items-center justify-center p-2">
+                            <span class="text-2xl sm:text-3xl mb-0.5">🥩</span>
+                            <span class="text-[10px] font-extrabold text-brand-hover leading-tight text-center">Сочная шейка</span>
+                        </div>
+                    </div>
+                </button>
+                <button onclick="openStory(1)" class="flex flex-col items-center gap-2 shrink-0 group">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl p-[2.5px] bg-gradient-to-tr from-green-600 to-emerald-400 group-hover:scale-105 transition-transform">
+                        <div class="w-full h-full bg-gradient-to-br from-green-50 to-emerald-100 rounded-[21px] flex flex-col items-center justify-center p-2">
+                            <span class="text-2xl sm:text-3xl mb-0.5">🥗</span>
+                            <span class="text-[10px] font-extrabold text-green-800 leading-tight text-center">Свежие салаты</span>
+                        </div>
+                    </div>
+                </button>
+                <button onclick="openStory(2)" class="flex flex-col items-center gap-2 shrink-0 group">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl p-[2.5px] bg-gradient-to-tr from-amber-500 to-red-600 group-hover:scale-105 transition-transform">
+                        <div class="w-full h-full bg-gradient-to-br from-red-50 to-orange-100 rounded-[21px] flex flex-col items-center justify-center p-2">
+                            <span class="text-2xl sm:text-3xl mb-0.5">🍢</span>
+                            <span class="text-[10px] font-extrabold text-red-900 leading-tight text-center">Люля-кебаб</span>
+                        </div>
+                    </div>
+                </button>
+                <button onclick="openStory(3)" class="flex flex-col items-center gap-2 shrink-0 group">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl p-[2.5px] bg-gradient-to-tr from-rose-500 to-orange-500 group-hover:scale-105 transition-transform">
+                        <div class="w-full h-full bg-gradient-to-br from-rose-50 to-orange-100 rounded-[21px] flex flex-col items-center justify-center p-2">
+                            <span class="text-2xl sm:text-3xl mb-0.5">🍅</span>
+                            <span class="text-[10px] font-extrabold text-rose-900 leading-tight text-center">Соусы от шефа</span>
+                        </div>
+                    </div>
+                </button>
+                <button onclick="copyPromoCode()" class="flex flex-col items-center gap-2 shrink-0 group">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl p-[2.5px] bg-gradient-to-tr from-gray-900 to-gray-600 group-hover:scale-105 transition-transform">
+                        <div class="w-full h-full bg-brand-dark text-white rounded-[21px] flex flex-col items-center justify-center p-2">
+                            <span class="text-xl sm:text-2xl font-black text-orange-400 mb-0.5">-20%</span>
+                            <span class="text-[10px] font-bold text-gray-200 leading-tight text-center">Промокод тут</span>
+                        </div>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <!-- ГЛАВНЫЕ ПРОМО-БАННЕРЫ -->
+        <section class="mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div onclick="copyPromoCode()" class="md:col-span-7 cursor-pointer bg-gradient-to-br from-[#EA580C] via-[#DC2626] to-[#991B1B] text-white p-6 sm:p-8 rounded-[32px] shadow-fire relative overflow-hidden flex flex-col justify-between min-h-[195px] group">
+                    <div class="z-10 max-w-md">
+                        <div class="inline-flex items-center gap-1.5 bg-white/20 text-xs font-bold px-3 py-1 rounded-full backdrop-blur-md">
+                            <i data-lucide="flame" class="w-3.5 h-3.5 fill-current"></i>
+                            <span>Жаркое предложение на первый заказ</span>
+                        </div>
+                        <h2 class="text-2xl sm:text-3xl font-black mt-3 tracking-tight leading-tight">
+                            Скидка 20% на весь мангал и салаты
+                        </h2>
+                        <p class="text-xs sm:text-sm text-white/90 mt-2 font-medium">
+                            Нажмите, чтобы применить промокод <span class="bg-white text-brand font-extrabold px-2 py-0.5 rounded-lg ml-1">MANGAL20</span>
+                        </p>
+                    </div>
+                    <div class="absolute -right-4 -bottom-6 text-[125px] opacity-25 group-hover:scale-110 group-hover:rotate-6 transition-transform duration-500 select-none">
+                        🍢
+                    </div>
+                </div>
+
+                <div onclick="selectCategory('salads')" class="md:col-span-5 cursor-pointer bg-gradient-to-br from-[#18181B] to-[#27272A] text-white p-6 sm:p-8 rounded-[32px] shadow-soft relative overflow-hidden flex flex-col justify-between min-h-[195px] group">
+                    <div class="z-10">
+                        <span class="bg-green-600 text-white text-xs font-extrabold px-3 py-1 rounded-full">
+                            Подарок от 1 500 ₽
+                        </span>
+                        <h3 class="text-xl sm:text-2xl font-black mt-3 tracking-tight">
+                            Тёплый лаваш, маринованный лук и сацебели в подарок
+                        </h3>
+                        <p class="text-xs sm:text-sm text-gray-300 mt-1.5">
+                            Идеальное дополнение к каждому килограмму мяса
+                        </p>
+                    </div>
+                    <div class="absolute -right-2 -bottom-4 text-[105px] opacity-90 group-hover:scale-110 transition-transform duration-500 select-none">
+                        🥗
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- МЕНЮ КАТЕГОРИЙ И ВЫПАДАЮЩИЙ СПИСОК «МАНГАЛ» -->
+        <section class="sticky top-[124px] md:top-[64px] z-30 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-6 border-b border-gray-200/60">
+            <div class="flex items-center justify-between gap-4 relative">
+                <div id="categoryContainer" class="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
+                    <!-- Генерируется JS -->
+                </div>
+            </div>
+
+            <!-- ВЫПАДАЮЩЕЕ МЕНЮ ДЛЯ РАЗДЕЛА «МАНГАЛ» -->
+            <div id="mangalDropdownMenu" class="hidden mt-2.5 bg-white/95 backdrop-blur-xl rounded-3xl p-3 sm:p-4 shadow-2xl border border-orange-100/90 transition-all duration-200 origin-top">
+                <div class="flex items-center justify-between px-2 pb-2.5 mb-2.5 border-b border-gray-100">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-brand animate-pulse"></span>
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Блюда на берёзовых углях</span>
+                    </div>
+                    <button onclick="selectCategory('mangal_all'); closeMangalDropdown();" class="text-xs font-bold text-brand hover:underline flex items-center gap-1">
+                        <span>Показать весь мангал</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button onclick="selectCategory('shashlik'); closeMangalDropdown();" class="flex items-center gap-3.5 p-3 rounded-2xl bg-orange-50/60 hover:bg-orange-100/80 border border-orange-100/80 text-left transition-all group">
+                        <div class="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition-transform">🥩</div>
+                        <div>
+                            <div class="text-sm font-extrabold text-gray-900 group-hover:text-brand transition-colors">Шашлык на углях</div>
+                            <div class="text-[11px] text-gray-500 font-medium">Шейка, курица, каре ягнёнка</div>
+                        </div>
+                    </button>
+                    <button onclick="selectCategory('lula'); closeMangalDropdown();" class="flex items-center gap-3.5 p-3 rounded-2xl bg-amber-50/60 hover:bg-amber-100/80 border border-amber-100/80 text-left transition-all group">
+                        <div class="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition-transform">🍢</div>
+                        <div>
+                            <div class="text-sm font-extrabold text-gray-900 group-hover:text-brand transition-colors">Люля-кебаб</div>
+                            <div class="text-[11px] text-gray-500 font-medium">Из баранины и курицы с сыром</div>
+                        </div>
+                    </button>
+                    <button onclick="selectCategory('grill_veg'); closeMangalDropdown();" class="flex items-center gap-3.5 p-3 rounded-2xl bg-green-50/60 hover:bg-green-100/80 border border-green-100/80 text-left transition-all group">
+                        <div class="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition-transform">🫑</div>
+                        <div>
+                            <div class="text-sm font-extrabold text-gray-900 group-hover:text-brand transition-colors">Овощи на мангале</div>
+                            <div class="text-[11px] text-gray-500 font-medium">Шампиньоны, баклажаны, томаты</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ПАНЕЛЬ РЕЖИМА АДМИНИСТРАТОРА -->
+        <section id="editModeBanner" class="hidden mb-6 bg-brand-dark text-white rounded-3xl p-4 sm:p-5 shadow-xl border border-orange-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-2xl bg-brand/20 border border-brand/40 text-brand flex items-center justify-center shrink-0">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-black text-base">Режим администратора</span>
+                        <span class="bg-brand text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">Активен</span>
+                    </div>
+                    <p class="text-xs text-gray-300 mt-0.5">Добавляйте блюда с фото, меняйте цены и состав или удаляйте позиции</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2.5 w-full sm:w-auto flex-wrap">
+                <button onclick="openMenuEditorModal()" class="flex-1 sm:flex-initial bg-brand hover:bg-brand-hover text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-1.5">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>Добавить блюдо</span>
+                </button>
+                <button onclick="openChangePinModal()" title="Сменить PIN-код" class="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5 text-orange-400"></i>
+                    <span>PIN</span>
+                </button>
+                <button onclick="resetDefaultMenu()" title="Вернуть исходное меню" class="px-3.5 py-2.5 bg-white/10 hover:bg-red-500/20 text-gray-300 hover:text-red-300 font-bold text-xs sm:text-sm rounded-2xl transition-colors">
+                    Сброс
+                </button>
+                <button onclick="logoutAdmin()" class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors">
+                    Выйти
+                </button>
+            </div>
+        </section>
+
+        <!-- СЕТКА ТОВАРОВ -->
+        <section>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div class="flex items-baseline gap-3">
+                    <h2 id="currentCategoryTitle" class="text-2xl sm:text-3xl font-black text-brand-dark tracking-tight">Всё меню</h2>
+                    <span id="productCount" class="text-xs sm:text-sm font-semibold text-gray-400 bg-white px-2.5 py-1 rounded-full border border-gray-100">0 позиций</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="discountFilterBtn" onclick="toggleDiscountFilter()" class="text-xs font-bold px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 hover:border-brand transition-all flex items-center gap-1.5">
+                        <span class="text-brand">%</span> Скидки
+                    </button>
+                    <select id="sortSelect" onchange="renderProducts()" class="text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 outline-none focus:border-brand cursor-pointer">
+                        <option value="popular">По популярности</option>
+                        <option value="cheap">Сначала дешевле</option>
+                        <option value="expensive">Сначала дороже</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div id="productsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
+                <!-- Товары рендерятся через JS -->
+            </div>
+        </section>
+    </main>
+
+    <!-- ПЛАВАЮЩАЯ КНОПКА КОРЗИНЫ ДЛЯ МОБИЛЬНЫХ -->
+    <div id="mobileCartBar" class="fixed bottom-4 left-4 right-4 z-40 md:hidden transition-all duration-300 transform translate-y-32">
+        <button onclick="toggleCartDrawer()" class="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] text-white font-bold py-3.5 px-5 rounded-2xl shadow-fire flex items-center justify-between active:scale-95">
+            <div class="flex items-center gap-2.5">
+                <span id="mobileCartCount" class="text-xs bg-white text-brand w-6 h-6 rounded-full font-black flex items-center justify-center">0</span>
+                <span class="text-xs text-white/90 font-medium">35 мин</span>
+            </div>
+            <span class="text-base font-extrabold">Оформить заказ</span>
+            <span id="mobileCartTotal" class="text-base font-black">0 ₽</span>
+        </button>
+    </div>
+
+    <!-- БОКОВАЯ КОРЗИНА (DRAWER) -->
+    <div id="cartDrawer" class="fixed inset-0 z-50 overflow-hidden pointer-events-none">
+        <div id="cartBackdrop" onclick="toggleCartDrawer()" class="absolute inset-0 bg-black/50 backdrop-blur-sm opacity-0 transition-opacity duration-300"></div>
+
+        <div class="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
+            <div id="cartPanel" class="w-screen max-w-md bg-white shadow-2xl flex flex-col transform translate-x-full transition-transform duration-300 pointer-events-auto">
+                
+                <div class="p-5 border-b border-gray-100 flex items-center justify-between bg-white">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xl font-black text-gray-900">Ваш заказ</h2>
+                            <span class="text-xs bg-orange-50 text-brand font-extrabold px-2.5 py-0.5 rounded-full">35 мин</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="clearCart()" id="clearCartBtn" title="Очистить корзину" class="p-2 text-gray-400 hover:text-brand rounded-full hover:bg-gray-100 transition-colors hidden">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="toggleCartDrawer()" class="p-2 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ПРОГРЕСС-БАР ПОДАРКА -->
+                <div id="giftProgressBox" class="px-5 py-3 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-orange-100">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                        <span id="giftProgressText" class="text-gray-800">Добавьте на 1 500 ₽ для набора к шашлыку 🫓</span>
+                        <span id="giftProgressAmount" class="text-brand">0 / 1 500 ₽</span>
+                    </div>
+                    <div class="w-full h-2 bg-orange-200/60 rounded-full overflow-hidden">
+                        <div id="giftProgressBar" class="h-full bg-gradient-to-r from-brand to-amber-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-5 space-y-5">
+                    <div id="cartItemsList" class="space-y-3"></div>
+
+                    <div id="upsellSection" class="pt-4 border-t border-gray-100">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">Не забудьте к шашлыку</h4>
+                        <div id="upsellContainer" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
+                    </div>
+                </div>
+
+                <div id="cartFooter" class="p-5 border-t border-gray-100 bg-gray-50/80 space-y-4">
+                    <div class="flex gap-2">
+                        <input type="text" id="promoInput" placeholder="Промокод MANGAL20" 
+                               class="flex-1 px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold uppercase focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none">
+                        <button onclick="applyPromo()" class="px-4 py-2.5 bg-brand-dark hover:bg-black text-white text-xs font-bold rounded-xl transition-colors">
+                            Применить
+                        </button>
+                    </div>
+
+                    <div class="space-y-1.5 text-sm">
+                        <div class="flex justify-between text-gray-500 text-xs">
+                            <span>Блюда</span>
+                            <span id="cartSubtotal" class="font-semibold text-gray-800">0 ₽</span>
+                        </div>
+                        <div id="discountRow" class="flex justify-between text-green-600 font-bold text-xs hidden">
+                            <span>Скидка по промокоду (-20%)</span>
+                            <span id="cartDiscount">-0 ₽</span>
+                        </div>
+                        <div id="giftRow" class="flex justify-between text-brand font-bold text-xs hidden">
+                            <span>🎁 Лаваш, лук и соус Сацебели</span>
+                            <span>0 ₽</span>
+                        </div>
+                        <div class="flex justify-between text-gray-500 text-xs">
+                            <span>Доставка в термосумке</span>
+                            <span class="text-green-600 font-bold">Бесплатно</span>
+                        </div>
+                        <div class="flex justify-between text-lg font-black text-gray-900 pt-2.5 border-t border-gray-200/80">
+                            <span>Итого к оплате</span>
+                            <span id="cartTotal">0 ₽</span>
+                        </div>
+                    </div>
+
+                    <button onclick="checkout()" id="checkoutBtn" class="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none text-white font-extrabold py-4 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2 active:scale-95">
+                        <span>Отправить на мангал</span>
+                        <i data-lucide="flame" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО КАРТОЧКИ БЛЮДА -->
+    <div id="productModal" onclick="if(event.target===this) closeProductModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-[32px] max-w-md w-full p-6 shadow-2xl relative overflow-hidden">
+            <button onclick="closeProductModal()" class="absolute top-4 right-4 w-9 h-9 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center text-gray-600 transition-colors z-10">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+            <div id="productModalContent"></div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО СТОРИС -->
+    <div id="storyModal" onclick="if(event.target===this) closeStoryModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md hidden">
+        <div class="bg-brand-dark text-white rounded-[32px] max-w-sm w-full p-6 shadow-2xl relative border border-white/10 overflow-hidden">
+            <div class="flex gap-1.5 mb-5" id="storyProgressBars"></div>
+            <button onclick="closeStoryModal()" class="absolute top-6 right-5 w-8 h-8 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+            <div id="storyContent" class="py-4 text-center"></div>
+            <div class="flex gap-2 mt-4">
+                <button onclick="prevStory()" class="flex-1 py-3 bg-white/10 hover:bg-white/20 rounded-2xl text-xs font-bold">Назад</button>
+                <button onclick="nextStory()" class="flex-1 py-3 bg-brand hover:bg-brand-hover rounded-2xl text-xs font-extrabold">Дальше</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО ВХОДА В АДМИН-ПАНЕЛЬ (PIN) -->
+    <div id="pinModal" onclick="if(event.target===this) closePinModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-[32px] max-w-sm w-full p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-2xl bg-orange-100 text-brand flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="lock" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-xl font-black text-gray-900">Вход для администратора</h3>
+            <p class="text-xs text-gray-500 mt-1 mb-4">Введите PIN-код для управления меню (по умолчанию: <strong class="text-gray-800">1234</strong>)</p>
+            <input type="password" id="pinInput" maxlength="6" placeholder="••••" onkeydown="if(event.key==='Enter') verifyPin()"
+                   class="w-full text-center tracking-[0.5em] text-2xl font-black py-3 bg-gray-100 rounded-2xl focus:bg-white focus:ring-2 focus:ring-brand/30 border border-transparent focus:border-brand outline-none mb-4">
+            <div class="flex gap-2">
+                <button onclick="closePinModal()" class="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm rounded-2xl">Отмена</button>
+                <button onclick="verifyPin()" class="flex-1 py-3 bg-brand hover:bg-brand-hover text-white font-extrabold text-sm rounded-2xl shadow-fire">Войти</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО СМЕНЫ PIN -->
+    <div id="changePinModal" onclick="if(event.target===this) closeChangePinModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-[32px] max-w-sm w-full p-6 shadow-2xl text-center">
+            <h3 class="text-xl font-black text-gray-900 mb-1">Новый PIN-код</h3>
+            <p class="text-xs text-gray-500 mb-4">Придумайте 4-значный код для входа в админ-панель</p>
+            <input type="text" id="newPinInput" maxlength="6" placeholder="Новый PIN" 
+                   class="w-full text-center tracking-[0.3em] text-xl font-black py-3 bg-gray-100 rounded-2xl focus:bg-white focus:ring-2 focus:ring-brand/30 border border-transparent focus:border-brand outline-none mb-4">
+            <div class="flex gap-2">
+                <button onclick="closeChangePinModal()" class="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm rounded-2xl">Отмена</button>
+                <button onclick="saveNewPin()" class="flex-1 py-3 bg-brand hover:bg-brand-hover text-white font-extrabold text-sm rounded-2xl">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ / РЕДАКТИРОВАНИЯ БЛЮДА -->
+    <div id="menuEditorModal" onclick="if(event.target===this) closeMenuEditorModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm hidden">
+        <div class="bg-white rounded-[32px] max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="editorModalTitle" class="text-xl font-black text-gray-900">Добавить блюдо</h3>
+                <button onclick="closeMenuEditorModal()" class="w-8 h-8 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center text-gray-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <input type="hidden" id="editProductId">
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs font-bold text-gray-500 block mb-1">Название блюда *</label>
+                    <input type="text" id="editProductName" placeholder="Например: Шашлык из свиной шейки" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Категория</label>
+                        <select id="editProductCategory" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                            <option value="shashlik">Шашлык на углях</option>
+                            <option value="lula">Люля-кебаб</option>
+                            <option value="grill_veg">Овощи на мангале</option>
+                            <option value="salads">Свежие салаты</option>
+                            <option value="sauces">Соусы и лаваш</option>
+                            <option value="drinks">Напитки</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Вес / объём</label>
+                        <input type="text" id="editProductWeight" placeholder="250 г" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Цена (₽) *</label>
+                        <input type="number" id="editProductPrice" placeholder="590" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Старая цена (необяз.)</label>
+                        <input type="number" id="editProductOldPrice" placeholder="690" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Эмодзи</label>
+                        <input type="text" id="editProductEmoji" value="🥩" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-center text-lg outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="text-xs font-bold text-gray-500 block mb-1">Фото блюда (файл или URL)</label>
+                        <div class="flex items-center gap-2">
+                            <label class="flex-1 cursor-pointer bg-orange-50 hover:bg-orange-100 text-brand border border-orange-200 font-bold text-xs px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors">
+                                <i data-lucide="image-plus" class="w-4 h-4"></i>
+                                <span>Загрузить фото</span>
+                                <input type="file" id="editProductFile" accept="image/*" onchange="handleProductImageUpload(event)" class="hidden">
+                            </label>
+                            <button type="button" id="removeProductPhotoBtn" onclick="removeProductPhoto()" class="hidden px-3 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs rounded-xl transition-colors" title="Удалить фото">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <input type="text" id="editProductImage" oninput="updateEditorPhotoPreview()" placeholder="Или вставьте ссылку на фото https://..." class="w-full px-3.5 py-2 bg-gray-100 rounded-xl text-xs font-medium outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                </div>
+                <div id="editPhotoPreviewBox" class="hidden relative rounded-2xl overflow-hidden border border-gray-200 bg-gray-50 h-36">
+                    <img id="editPhotoPreviewImg" src="" alt="Превью" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeProductPhoto()" class="absolute top-2 right-2 bg-black/70 hover:bg-red-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-xl flex items-center gap-1 transition-colors">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        <span>Удалить фото</span>
+                    </button>
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-500 block mb-1">Бейдж (необязательно)</label>
+                    <input type="text" id="editProductBadge" placeholder="Хит продаж / На углях" class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-brand/30">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-500 block mb-1">Состав и описание</label>
+                    <textarea id="editProductDesc" rows="2" placeholder="Сочная фермерская шейка, маринованная в специях..." class="w-full px-3.5 py-2.5 bg-gray-100 rounded-xl text-sm font-medium outline-none focus:bg-white focus:ring-2 focus:ring-brand/30"></textarea>
+                </div>
+            </div>
+            <button onclick="saveProductFromModal()" class="w-full mt-5 bg-brand hover:bg-brand-hover text-white font-extrabold py-3.5 rounded-2xl shadow-fire transition-all">
+                Сохранить блюдо
+            </button>
+        </div>
+    </div>
+
+    <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ (TOAST) -->
+    <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-brand-dark text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-2xl shadow-2xl border border-white/10 transition-all duration-300 opacity-0 translate-y-6 pointer-events-none flex items-center gap-2">
+        <span id="toastText">Уведомление</span>
+    </div>
+
+    <script>
+        // --- ДАННЫЕ ПО УМОЛЧАНИЮ ---
+        const DEFAULT_PRODUCTS = [
+            {
+                id: 1,
+                name: 'Шашлык из свиной шейки',
+                category: 'shashlik',
+                price: 590,
+                oldPrice: 690,
+                weight: '250 г',
+                emoji: '🥩',
+                badge: 'Хит продаж',
+                popular: 100,
+                desc: 'Отборная фермерская свиная шейка, маринованная в луковом соке с чёрным перцем и кориандром. Жарим на берёзовых углях до золотистой корочки.'
+            },
+            {
+                id: 2,
+                name: 'Шашлык из куриного бедра',
+                category: 'shashlik',
+                price: 460,
+                oldPrice: null,
+                weight: '250 г',
+                emoji: '🍗',
+                badge: 'Сочный',
+                popular: 92,
+                desc: 'Нежное филе куриного бедра без кости в фирменном маринаде с паприкой, чесноком и пряными травами.'
+            },
+            {
+                id: 3,
+                name: 'Каре ягнёнка на углях',
+                category: 'shashlik',
+                price: 980,
+                oldPrice: 1150,
+                weight: '250 г',
+                emoji: '🍖',
+                badge: 'Выбор шефа',
+                popular: 88,
+                desc: 'Молодой дагестанский ягнёнок на косточке с розмарином, тимьяном и морской солью.'
+            },
+            {
+                id: 4,
+                name: 'Люля-кебаб из баранины',
+                category: 'lula',
+                price: 540,
+                oldPrice: null,
+                weight: '220 г',
+                emoji: '🍢',
+                badge: 'На углях',
+                popular: 95,
+                desc: 'Рубленая мякоть баранины с курдюком, кинзой, зирой и репчатым луком. Подаётся с зеленью.'
+            },
+            {
+                id: 5,
+                name: 'Люля-кебаб куриный с сыром',
+                category: 'lula',
+                price: 490,
+                oldPrice: 560,
+                weight: '220 г',
+                emoji: '🧀',
+                badge: '-12%',
+                popular: 89,
+                desc: 'Нежный рубленый кебаб из куриного филе с тягучим сыром сулугуни внутри.'
+            },
+            {
+                id: 6,
+                name: 'Овощи на мангале Ассорти',
+                category: 'grill_veg',
+                price: 390,
+                oldPrice: null,
+                weight: '300 г',
+                emoji: '🫑',
+                badge: 'С дымком',
+                popular: 84,
+                desc: 'Баклажаны, цукини, сладкий болгарский перец и спелые томаты, запечённые на открытом огне с чесночным маслом.'
+            },
+            {
+                id: 7,
+                name: 'Шампиньоны на углях',
+                category: 'grill_veg',
+                price: 340,
+                oldPrice: null,
+                weight: '200 г',
+                emoji: '🍄',
+                badge: null,
+                popular: 80,
+                desc: 'Крупные шляпки шампиньонов, маринованные в сметанно-чесночном соусе с укропом.'
+            },
+            {
+                id: 8,
+                name: 'Салат Цезарь с курицей гриль',
+                category: 'salads',
+                price: 470,
+                oldPrice: 540,
+                weight: '240 г',
+                emoji: '🥗',
+                badge: 'Свежий',
+                popular: 91,
+                desc: 'Хрустящий салат айсберг, куриное филе с мангала, томаты черри, пармезан, пшеничные гренки и фирменный соус.'
+            },
+            {
+                id: 9,
+                name: 'Грузинский салат с грецким орехом',
+                category: 'salads',
+                price: 420,
+                oldPrice: null,
+                weight: '230 г',
+                emoji: '🥒',
+                badge: 'К мясу',
+                popular: 87,
+                desc: 'Спелые бакинские томаты, хрустящие огурцы, красный лук, кинза, базилик и заправка из толчёного грецкого ореха.'
+            },
+            {
+                id: 10,
+                name: 'Тёплый салат с баклажанами',
+                category: 'salads',
+                price: 490,
+                oldPrice: null,
+                weight: '250 г',
+                emoji: '🍆',
+                badge: 'Хит',
+                popular: 93,
+                desc: 'Хрустящие баклажаны, розовые томаты, творожный сыр, кинза и кисло-сладкий соус чили.'
+            },
+            {
+                id: 11,
+                name: 'Фирменный соус Сацебели',
+                category: 'sauces',
+                price: 110,
+                oldPrice: null,
+                weight: '60 г',
+                emoji: '🍅',
+                badge: null,
+                popular: 97,
+                desc: 'Домашний томатный соус с кинзой, чесноком, хмели-сунели и лёгкой остринкой.'
+            },
+            {
+                id: 12,
+                name: 'Белый чесночный соус с зеленью',
+                category: 'sauces',
+                price: 110,
+                oldPrice: null,
+                weight: '60 г',
+                emoji: '🧄',
+                badge: null,
+                popular: 90,
+                desc: 'Нежный соус на основе мацони и сметаны со свежим укропом и чесноком.'
+            },
+            {
+                id: 13,
+                name: 'Тонкий армянский лаваш',
+                category: 'sauces',
+                price: 90,
+                oldPrice: null,
+                weight: '120 г',
+                emoji: '🫓',
+                badge: null,
+                popular: 86,
+                desc: 'Свежий мягкий лаваш из тандыра — идеально, чтобы завернуть горячий шашлык.'
+            },
+            {
+                id: 14,
+                name: 'Домашний морс из клюквы и брусники',
+                category: 'drinks',
+                price: 190,
+                oldPrice: null,
+                weight: '0.5 л',
+                emoji: '🥤',
+                badge: 'Освежает',
+                popular: 85,
+                desc: 'Варим сами из северных ягод с минимальным добавлением сахара.'
+            }
+        ];
+
+        const CATEGORIES = [
+            { id: 'all', name: 'Всё меню', icon: '🍽️' },
+            { id: 'mangal', name: 'Мангал', icon: '🔥', hasDropdown: true },
+            { id: 'salads', name: 'Салаты', icon: '🥗' },
+            { id: 'sauces', name: 'Соусы и лаваш', icon: '🍅' },
+            { id: 'drinks', name: 'Напитки', icon: '🥤' }
+        ];
+
+        const STORIES = [
+            {
+                emoji: '🥩',
+                title: 'Секрет сочной шейки',
+                text: 'Мы не замораживаем мясо. Используем только охлаждённую фермерскую шейку и маринуем её в луковом соке ровно 12 часов.',
+                cta: 'Выбрать шашлык',
+                cat: 'shashlik'
+            },
+            {
+                emoji: '🥗',
+                title: 'Салаты из-под ножа',
+                text: 'Нарезаем овощи и заправляем салаты строго после оформления заказа, чтобы зелень оставалась хрустящей.',
+                cta: 'Смотреть салаты',
+                cat: 'salads'
+            },
+            {
+                emoji: '🍢',
+                title: 'Люля, который не разваливается',
+                text: 'Рубим мясо вручную топориками и выбиваем фарш 20 минут — поэтому он держится на шампуре без яиц и хлеба.',
+                cta: 'Попробовать люля',
+                cat: 'lula'
+            },
+            {
+                emoji: '🍅',
+                title: 'Соусы от шеф-повара',
+                text: 'Настоящий Сацебели из протёртых томатов с кинзой и чесночный соус на домашнем мацони.',
+                cta: 'Добавить соус',
+                cat: 'sauces'
+            }
+        ];
+
+        // --- СОСТОЯНИЕ ПРИЛОЖЕНИЯ ---
+        let products = JSON.parse(localStorage.getItem('mh_products')) || [...DEFAULT_PRODUCTS];
+        let cart = JSON.parse(localStorage.getItem('mh_cart')) || {};
+        let currentCategory = 'all';
+        let searchQuery = '';
+        let onlyDiscounts = false;
+        let promoApplied = false;
+        let isAdmin = false;
+        let adminPin = localStorage.getItem('mh_admin_pin') || '1234';
+        let currentStoryIdx = 0;
+
+        const GIFT_THRESHOLD = 1500;
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCategories();
+            renderProducts();
+            updateCartUI();
+            lucide.createIcons();
+        });
+
+        function saveProductsToStorage() {
+            localStorage.setItem('mh_products', JSON.stringify(products));
+        }
+
+        function saveCartToStorage() {
+            localStorage.setItem('mh_cart', JSON.stringify(cart));
+        }
+
+        // --- КАТЕГОРИИ И ВЫПАДАЮЩЕЕ МЕНЮ ---
+        function renderCategories() {
+            const container = document.getElementById('categoryContainer');
+            const isMangalActive = ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(currentCategory);
+
+            container.innerHTML = CATEGORIES.map(cat => {
+                const active = cat.id === 'mangal' ? isMangalActive : currentCategory === cat.id;
+                const baseClasses = 'flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer select-none';
+                const stateClasses = active
+                    ? 'bg-brand-dark text-white shadow-md'
+                    : 'bg-white text-gray-700 hover:bg-orange-50 hover:text-brand border border-gray-200/70';
+
+                if (cat.hasDropdown) {
+                    return `
+                        <button onclick="toggleMangalDropdown()" class="${baseClasses} ${stateClasses}">
+                            <span>${cat.icon}</span>
+                            <span>${cat.name}</span>
+                            <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-80"></i>
+                        </button>
+                    `;
+                }
+                return `
+                    <button onclick="selectCategory('${cat.id}'); closeMangalDropdown();" class="${baseClasses} ${stateClasses}">
+                        <span>${cat.icon}</span>
+                        <span>${cat.name}</span>
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function toggleMangalDropdown() {
+            const dropdown = document.getElementById('mangalDropdownMenu');
+            dropdown.classList.toggle('hidden');
+        }
+
+        function closeMangalDropdown() {
+            document.getElementById('mangalDropdownMenu').classList.add('hidden');
+        }
+
+        function selectCategory(catId) {
+            currentCategory = catId;
+            const titles = {
+                'all': 'Всё меню',
+                'mangal_all': 'Весь мангал на углях',
+                'shashlik': 'Шашлык на берёзовых углях',
+                'lula': 'Люля-кебаб',
+                'grill_veg': 'Овощи на мангале',
+                'salads': 'Свежие салаты',
+                'sauces': 'Соусы и лаваш',
+                'drinks': 'Напитки'
+            };
+            document.getElementById('currentCategoryTitle').textContent = titles[catId] || 'Меню';
+            renderCategories();
+            renderProducts();
+        }
+
+        // --- ПОИСК И ФИЛЬТРЫ ---
+        function handleSearch(val) {
+            searchQuery = val.trim().toLowerCase();
+            document.getElementById('desktopSearchInput').value = val;
+            document.getElementById('mobileSearchInput').value = val;
+            const clearBtn = document.getElementById('clearSearchDesktop');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+            }
+            renderProducts();
+        }
+
+        function toggleDiscountFilter() {
+            onlyDiscounts = !onlyDiscounts;
+            const btn = document.getElementById('discountFilterBtn');
+            if (onlyDiscounts) {
+                btn.classList.add('bg-brand', 'text-white', 'border-brand');
+                btn.classList.remove('bg-white', 'text-gray-700', 'border-gray-200');
+            } else {
+                btn.classList.remove('bg-brand', 'text-white', 'border-brand');
+                btn.classList.add('bg-white', 'text-gray-700', 'border-gray-200');
+            }
+            renderProducts();
+        }
+
+        // --- РЕНДЕР ТОВАРОВ ---
+        function renderProducts() {
+            const grid = document.getElementById('productsGrid');
+            const sortBy = document.getElementById('sortSelect').value;
+
+            let filtered = products.filter(p => {
+                // Категория
+                if (currentCategory === 'mangal_all') {
+                    if (!['shashlik', 'lula', 'grill_veg'].includes(p.category)) return false;
+                } else if (currentCategory !== 'all' && p.category !== currentCategory) {
+                    return false;
+                }
+                // Скидки
+                if (onlyDiscounts && !p.oldPrice) return false;
+                // Поиск
+                if (searchQuery) {
+                    const matchName = p.name.toLowerCase().includes(searchQuery);
+                    const matchDesc = (p.desc || '').toLowerCase().includes(searchQuery);
+                    if (!matchName && !matchDesc) return false;
+                }
+                return true;
+            });
+
+            if (sortBy === 'cheap') {
+                filtered.sort((a, b) => a.price - b.price);
+            } else if (sortBy === 'expensive') {
+                filtered.sort((a, b) => b.price - a.price);
+            } else {
+                filtered.sort((a, b) => (b.popular || 0) - (a.popular || 0));
+            }
+
+            document.getElementById('productCount').textContent = `${filtered.length} поз.`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-3xl p-10 text-center border border-gray-100">
+                        <div class="text-4xl mb-3">🔍</div>
+                        <h3 class="text-lg font-black text-gray-900">Ничего не нашлось</h3>
+                        <p class="text-xs text-gray-500 mt-1 mb-4">Попробуйте изменить запрос или сбросить фильтры</p>
+                        <button onclick="handleSearch(''); selectCategory('all'); if(onlyDiscounts) toggleDiscountFilter();" class="px-5 py-2.5 bg-brand text-white text-xs font-bold rounded-xl">Показать всё меню</button>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(item => {
+                const qty = cart[item.id] || 0;
+                const visualContent = item.image
+                    ? `<img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">`
+                    : `<span class="text-5xl sm:text-6xl group-hover:scale-110 transition-transform duration-300 select-none">${item.emoji || '🔥'}</span>`;
+
+                return `
+                    <div class="bg-white rounded-[26px] p-3 sm:p-4 shadow-card hover:shadow-soft border border-gray-100/80 flex flex-col justify-between transition-all group relative">
+                        
+                        ${isAdmin ? `
+                            <div class="absolute top-2.5 right-2.5 z-20 flex gap-1">
+                                <button onclick="openMenuEditorModal(${item.id})" class="w-8 h-8 rounded-xl bg-brand-dark/90 text-white hover:bg-brand flex items-center justify-center shadow" title="Редактировать">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button onclick="deleteProduct(${item.id})" class="w-8 h-8 rounded-xl bg-red-600/90 text-white hover:bg-red-700 flex items-center justify-center shadow" title="Удалить">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        ` : ''}
+
+                        <div>
+                            <!-- Картинка / Эмодзи -->
+                            <div onclick="openProductModal(${item.id})" class="cursor-pointer h-32 sm:h-36 rounded-2xl bg-gradient-to-br from-orange-50/80 via-amber-50/50 to-stone-100 flex items-center justify-center relative overflow-hidden mb-3">
+                                ${visualContent}
+                                ${item.badge ? `
+                                    <span class="absolute top-2 left-2 bg-brand text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-sm">
+                                        ${item.badge}
+                                    </span>
+                                ` : ''}
+                                ${item.weight ? `
+                                    <span class="absolute bottom-2 right-2 bg-white/90 backdrop-blur-xs text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-lg">
+                                        ${item.weight}
+                                    </span>
+                                ` : ''}
+                            </div>
+
+                            <!-- Название -->
+                            <h3 onclick="openProductModal(${item.id})" class="cursor-pointer font-extrabold text-sm sm:text-[15px] text-gray-900 leading-snug line-clamp-2 group-hover:text-brand transition-colors">
+                                ${item.name}
+                            </h3>
+                            <p class="text-[11px] text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+                                ${item.desc || ''}
+                            </p>
+                        </div>
+
+                        <!-- Цена и кнопка -->
+                        <div class="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+                            <div>
+                                ${item.oldPrice ? `<div class="text-[11px] text-gray-400 line-through font-semibold leading-none">${item.oldPrice} ₽</div>` : ''}
+                                <div class="text-base sm:text-lg font-black text-gray-900 leading-tight">${item.price} ₽</div>
+                            </div>
+
+                            ${qty === 0 ? `
+                                <button onclick="changeQty(${item.id}, 1)" class="bg-orange-50 hover:bg-brand text-brand hover:text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition-all flex items-center gap-1 active:scale-95">
+                                    <i data-lucide="plus" class="w-4 h-4"></i>
+                                    <span>В корзину</span>
+                                </button>
+                            ` : `
+                                <div class="flex items-center gap-2 bg-brand text-white rounded-xl px-2 py-1.5 shadow-sm">
+                                    <button onclick="changeQty(${item.id}, -1)" class="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold">−</button>
+                                    <span class="text-xs sm:text-sm font-black min-w-[16px] text-center">${qty}</span>
+                                    <button onclick="changeQty(${item.id}, 1)" class="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold">+</button>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- МОДАЛЬНОЕ ОКНО ТОВАРА ---
+        function openProductModal(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            const qty = cart[item.id] || 0;
+            const visual = item.image
+                ? `<img src="${item.image}" alt="${item.name}" class="w-full h-52 object-cover rounded-2xl mb-4">`
+                : `<div class="h-44 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-100 flex items-center justify-center text-7xl mb-4">${item.emoji || '🔥'}</div>`;
+
+            document.getElementById('productModalContent').innerHTML = `
+                ${visual}
+                <div class="flex items-center gap-2 mb-1.5">
+                    ${item.badge ? `<span class="bg-orange-100 text-brand text-xs font-extrabold px-2.5 py-0.5 rounded-full">${item.badge}</span>` : ''}
+                    ${item.weight ? `<span class="text-xs font-bold text-gray-400">${item.weight}</span>` : ''}
+                </div>
+                <h3 class="text-2xl font-black text-gray-900 leading-tight">${item.name}</h3>
+                <p class="text-sm text-gray-600 mt-2.5 leading-relaxed">${item.desc || 'Готовим на берёзовых углях сразу после подтверждения заказа.'}</p>
+                <div class="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between">
+                    <div>
+                        ${item.oldPrice ? `<div class="text-xs text-gray-400 line-through font-bold">${item.oldPrice} ₽</div>` : ''}
+                        <div class="text-2xl font-black text-gray-900">${item.price} ₽</div>
+                    </div>
+                    <button onclick="changeQty(${item.id}, 1); closeProductModal();" class="bg-brand hover:bg-brand-hover text-white font-extrabold px-6 py-3.5 rounded-2xl shadow-fire transition-all flex items-center gap-2">
+                        <span>${qty > 0 ? `В корзине (${qty}) • Добавить ещё` : 'Добавить в корзину'}</span>
+                    </button>
+                </div>
+            `;
+            document.getElementById('productModal').classList.remove('hidden');
+        }
+
+        function closeProductModal() {
+            document.getElementById('productModal').classList.add('hidden');
+        }
+
+        // --- КОРЗИНА И РАСЧЁТЫ ---
+        function changeQty(id, delta) {
+            const next = (cart[id] || 0) + delta;
+            if (next <= 0) {
+                delete cart[id];
+            } else {
+                cart[id] = next;
+                if (delta > 0) {
+                    const item = products.find(p => p.id === id);
+                    if (item) showToast(`🔥 Добавлено: ${item.name}`);
+                }
+            }
+            saveCartToStorage();
+            renderProducts();
+            updateCartUI();
+        }
+
+        function clearCart() {
+            cart = {};
+            saveCartToStorage();
+            renderProducts();
+            updateCartUI();
+            showToast('Корзина очищена');
+        }
+
+        function updateCartUI() {
+            let totalCount = 0;
+            let subtotal = 0;
+            const itemsArray = [];
+
+            for (const [idStr, qty] of Object.entries(cart)) {
+                const product = products.find(p => p.id === Number(idStr));
+                if (product) {
+                    totalCount += qty;
+                    subtotal += product.price * qty;
+                    itemsArray.push({ ...product, qty });
+                }
+            }
+
+            const discount = promoApplied ? Math.round(subtotal * 0.2) : 0;
+            const finalTotal = Math.max(0, subtotal - discount);
+            const hasGift = subtotal >= GIFT_THRESHOLD;
+
+            // Кнопка корзины в шапке (десктоп)
+            const badge = document.getElementById('desktopCartBadge');
+            const btnText = document.getElementById('cartButtonText');
+            const btnSub = document.getElementById('cartButtonSub');
+            if (totalCount > 0) {
+                badge.textContent = totalCount;
+                badge.classList.remove('hidden');
+                btnText.textContent = `${finalTotal.toLocaleString('ru-RU')} ₽`;
+                btnSub.textContent = `${totalCount} поз. • 35 мин`;
+            } else {
+                badge.classList.add('hidden');
+                btnText.textContent = 'Корзина';
+                btnSub.textContent = 'Бесплатно';
+            }
+
+            // Плавающая панель (мобильная)
+            const mobileBar = document.getElementById('mobileCartBar');
+            if (totalCount > 0) {
+                mobileBar.classList.remove('translate-y-32');
+                document.getElementById('mobileCartCount').textContent = totalCount;
+                document.getElementById('mobileCartTotal').textContent = `${finalTotal.toLocaleString('ru-RU')} ₽`;
+            } else {
+                mobileBar.classList.add('translate-y-32');
+            }
+
+            // Прогресс-бар подарка
+            const pct = Math.min(100, Math.round((subtotal / GIFT_THRESHOLD) * 100));
+            document.getElementById('giftProgressBar').style.width = `${pct}%`;
+            document.getElementById('giftProgressAmount').textContent = `${Math.min(subtotal, GIFT_THRESHOLD).toLocaleString('ru-RU')} / 1 500 ₽`;
+            if (hasGift) {
+                document.getElementById('giftProgressText').textContent = '🎉 Подарок открыт: лаваш, лук и сацебели!';
+            } else {
+                const left = GIFT_THRESHOLD - subtotal;
+                document.getElementById('giftProgressText').textContent = `Ещё ${left.toLocaleString('ru-RU')} ₽ до набора к шашлыку 🫓`;
+            }
+
+            // Список товаров в Drawer
+            const listEl = document.getElementById('cartItemsList');
+            const clearBtn = document.getElementById('clearCartBtn');
+            const checkoutBtn = document.getElementById('checkoutBtn');
+
+            if (itemsArray.length === 0) {
+                clearBtn.classList.add('hidden');
+                checkoutBtn.disabled = true;
+                listEl.innerHTML = `
+                    <div class="text-center py-10">
+                        <div class="text-5xl mb-3">🍢</div>
+                        <h4 class="font-black text-gray-900">На мангале пока пусто</h4>
+                        <p class="text-xs text-gray-400 mt-1">Выберите сочный шашлык или свежий салат из меню</p>
+                    </div>
+                `;
+            } else {
+                clearBtn.classList.remove('hidden');
+                checkoutBtn.disabled = false;
+                listEl.innerHTML = itemsArray.map(item => `
+                    <div class="flex items-center justify-between gap-3 bg-gray-50 p-3 rounded-2xl">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-12 h-12 rounded-xl bg-white flex items-center justify-center text-2xl shrink-0 shadow-xs overflow-hidden">
+                                ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : (item.emoji || '🔥')}
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-xs sm:text-sm font-bold text-gray-900 truncate">${item.name}</div>
+                                <div class="text-xs font-extrabold text-brand mt-0.5">${(item.price * item.qty).toLocaleString('ru-RU')} ₽</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2 py-1 shrink-0">
+                            <button onclick="changeQty(${item.id}, -1)" class="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold">−</button>
+                            <span class="text-xs font-black min-w-[14px] text-center">${item.qty}</span>
+                            <button onclick="changeQty(${item.id}, 1)" class="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold">+</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Итоги
+            document.getElementById('cartSubtotal').textContent = `${subtotal.toLocaleString('ru-RU')} ₽`;
+            const discountRow = document.getElementById('discountRow');
+            if (promoApplied && discount > 0) {
+                discountRow.classList.remove('hidden');
+                document.getElementById('cartDiscount').textContent = `-${discount.toLocaleString('ru-RU')} ₽`;
+            } else {
+                discountRow.classList.add('hidden');
+            }
+            document.getElementById('giftRow').classList.toggle('hidden', !hasGift);
+            document.getElementById('cartTotal').textContent = `${finalTotal.toLocaleString('ru-RU')} ₽`;
+
+            renderUpsell();
+        }
+
+        function renderUpsell() {
+            const upsellContainer = document.getElementById('upsellContainer');
+            const upsellItems = products.filter(p => (p.category === 'sauces' || p.category === 'drinks') && !cart[p.id]).slice(0, 4);
+            if (upsellItems.length === 0) {
+                document.getElementById('upsellSection').classList.add('hidden');
+                return;
+            }
+            document.getElementById('upsellSection').classList.remove('hidden');
+            upsellContainer.innerHTML = upsellItems.map(item => `
+                <button onclick="changeQty(${item.id}, 1)" class="flex items-center gap-2.5 bg-gray-50 hover:bg-orange-50 border border-gray-200/80 hover:border-brand/40 p-2.5 rounded-2xl shrink-0 text-left transition-all">
+                    <span class="text-2xl">${item.emoji || '🍅'}</span>
+                    <div>
+                        <div class="text-xs font-bold text-gray-900 max-w-[115px] truncate">${item.name}</div>
+                        <div class="text-xs font-extrabold text-brand">+ ${item.price} ₽</div>
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        function toggleCartDrawer() {
+            const drawer = document.getElementById('cartDrawer');
+            const backdrop = document.getElementById('cartBackdrop');
+            const panel = document.getElementById('cartPanel');
+            const isOpen = !panel.classList.contains('translate-x-full');
+
+            if (isOpen) {
+                backdrop.classList.add('opacity-0');
+                panel.classList.add('translate-x-full');
+                setTimeout(() => drawer.classList.add('pointer-events-none'), 300);
+            } else {
+                drawer.classList.remove('pointer-events-none');
+                requestAnimationFrame(() => {
+                    backdrop.classList.remove('opacity-0');
+                    panel.classList.remove('translate-x-full');
+                });
+            }
+        }
+
+        // --- ПРОМОКОДЫ И ОФОРМЛЕНИЕ ---
+        function copyPromoCode() {
+            promoApplied = true;
+            document.getElementById('promoInput').value = 'MANGAL20';
+            updateCartUI();
+            showToast('🔥 Промокод MANGAL20 (-20%) применён к корзине!');
+        }
+
+        function applyPromo() {
+            const code = document.getElementById('promoInput').value.trim().toUpperCase();
+            if (code === 'MANGAL20') {
+                promoApplied = true;
+                updateCartUI();
+                showToast('🎉 Скидка 20% активирована!');
+            } else {
+                showToast('❌ Неверный промокод. Попробуйте MANGAL20');
+            }
+        }
+
+        function checkout() {
+            const orderNum = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('orderNumberLabel').textContent = `Заказ #${orderNum}`;
+            document.getElementById('activeOrderBanner').classList.remove('hidden');
+            cart = {};
+            saveCartToStorage();
+            renderProducts();
+            updateCartUI();
+            toggleCartDrawer();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast(`🔥 Заказ #${orderNum} передан на мангал!`);
+        }
+
+        // --- СТОРИС ---
+        function openStory(idx) {
+            currentStoryIdx = idx;
+            renderStory();
+            document.getElementById('storyModal').classList.remove('hidden');
+        }
+
+        function closeStoryModal() {
+            document.getElementById('storyModal').classList.add('hidden');
+        }
+
+        function renderStory() {
+            const story = STORIES[currentStoryIdx];
+            const bars = document.getElementById('storyProgressBars');
+            bars.innerHTML = STORIES.map((_, i) => `
+                <div class="h-1 flex-1 rounded-full ${i <= currentStoryIdx ? 'bg-brand' : 'bg-white/20'}"></div>
+            `).join('');
+
+            document.getElementById('storyContent').innerHTML = `
+                <div class="text-6xl mb-4">${story.emoji}</div>
+                <h3 class="text-2xl font-black mb-2">${story.title}</h3>
+                <p class="text-sm text-gray-300 leading-relaxed mb-6">${story.text}</p>
+                <button onclick="selectCategory('${story.cat}'); closeStoryModal();" class="w-full py-3.5 bg-white text-brand-dark font-extrabold rounded-2xl text-sm hover:bg-orange-50 transition-colors">
+                    ${story.cta}
+                </button>
+            `;
+        }
+
+        function nextStory() {
+            if (currentStoryIdx < STORIES.length - 1) {
+                currentStoryIdx++;
+                renderStory();
+            } else {
+                closeStoryModal();
+            }
+        }
+
+        function prevStory() {
+            if (currentStoryIdx > 0) {
+                currentStoryIdx--;
+                renderStory();
+            }
+        }
+
+        // --- АДМИН-ПАНЕЛЬ ---
+        function handleEditModeButtonClick() {
+            if (isAdmin) {
+                document.getElementById('editModeBanner').scrollIntoView({ behavior: 'smooth' });
+            } else {
+                document.getElementById('pinInput').value = '';
+                document.getElementById('pinModal').classList.remove('hidden');
+                setTimeout(() => document.getElementById('pinInput').focus(), 100);
+            }
+        }
+
+        function closePinModal() {
+            document.getElementById('pinModal').classList.add('hidden');
+        }
+
+        function verifyPin() {
+            const entered = document.getElementById('pinInput').value.trim();
+            if (entered === adminPin) {
+                isAdmin = true;
+                closePinModal();
+                document.getElementById('editModeBanner').classList.remove('hidden');
+                document.getElementById('editModeBtnText').textContent = 'Режим ред.';
+                renderProducts();
+                showToast('🔓 Режим администратора активирован');
+            } else {
+                showToast('❌ Неверный PIN-код');
+            }
+        }
+
+        function logoutAdmin() {
+            isAdmin = false;
+            document.getElementById('editModeBanner').classList.add('hidden');
+            document.getElementById('editModeBtnText').textContent = 'Админ-панель';
+            renderProducts();
+            showToast('Вы вышли из режима администратора');
+        }
+
+        function openChangePinModal() {
+            document.getElementById('newPinInput').value = '';
+            document.getElementById('changePinModal').classList.remove('hidden');
+        }
+
+        function closeChangePinModal() {
+            document.getElementById('changePinModal').classList.add('hidden');
+        }
+
+        function saveNewPin() {
+            const nextPin = document.getElementById('newPinInput').value.trim();
+            if (nextPin.length < 4) {
+                showToast('PIN должен содержать минимум 4 символа');
+                return;
+            }
+            adminPin = nextPin;
+            localStorage.setItem('mh_admin_pin', adminPin);
+            closeChangePinModal();
+            showToast('✅ Новый PIN-код сохранён');
+        }
+
+        function openMenuEditorModal(productId = null) {
+            const modal = document.getElementById('menuEditorModal');
+            document.getElementById('editProductFile').value = '';
+            if (productId) {
+                const item = products.find(p => p.id === productId);
+                if (!item) return;
+                document.getElementById('editorModalTitle').textContent = 'Редактировать блюдо';
+                document.getElementById('editProductId').value = item.id;
+                document.getElementById('editProductName').value = item.name;
+                document.getElementById('editProductCategory').value = item.category;
+                document.getElementById('editProductWeight').value = item.weight || '';
+                document.getElementById('editProductPrice').value = item.price;
+                document.getElementById('editProductOldPrice').value = item.oldPrice || '';
+                document.getElementById('editProductEmoji').value = item.emoji || '🔥';
+                document.getElementById('editProductImage').value = item.image || '';
+                document.getElementById('editProductBadge').value = item.badge || '';
+                document.getElementById('editProductDesc').value = item.desc || '';
+            } else {
+                document.getElementById('editorModalTitle').textContent = 'Новое блюдо';
+                document.getElementById('editProductId').value = '';
+                document.getElementById('editProductName').value = '';
+                document.getElementById('editProductCategory').value = 'shashlik';
+                document.getElementById('editProductWeight').value = '250 г';
+                document.getElementById('editProductPrice').value = '';
+                document.getElementById('editProductOldPrice').value = '';
+                document.getElementById('editProductEmoji').value = '🔥';
+                document.getElementById('editProductImage').value = '';
+                document.getElementById('editProductBadge').value = 'Новинка';
+                document.getElementById('editProductDesc').value = '';
+            }
+            updateEditorPhotoPreview();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function handleProductImageUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    // Сжимаем изображение для быстрой работы и экономии места в localStorage
+                    const maxDim = 800;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+                    document.getElementById('editProductImage').value = compressedDataUrl;
+                    updateEditorPhotoPreview();
+                    showToast('📸 Фото загружено');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateEditorPhotoPreview() {
+            const val = document.getElementById('editProductImage').value.trim();
+            const previewBox = document.getElementById('editPhotoPreviewBox');
+            const previewImg = document.getElementById('editPhotoPreviewImg');
+            const removeBtn = document.getElementById('removeProductPhotoBtn');
+
+            if (val) {
+                previewImg.src = val;
+                previewBox.classList.remove('hidden');
+                removeBtn.classList.remove('hidden');
+            } else {
+                previewImg.src = '';
+                previewBox.classList.add('hidden');
+                removeBtn.classList.add('hidden');
+            }
+        }
+
+        function removeProductPhoto() {
+            document.getElementById('editProductImage').value = '';
+            document.getElementById('editProductFile').value = '';
+            updateEditorPhotoPreview();
+            showToast('🗑️ Фото блюда удалено');
+        }
+
+        function closeMenuEditorModal() {
+            document.getElementById('menuEditorModal').classList.add('hidden');
+        }
+
+        function saveProductFromModal() {
+            const idVal = document.getElementById('editProductId').value;
+            const name = document.getElementById('editProductName').value.trim();
+            const price = Number(document.getElementById('editProductPrice').value);
+
+            if (!name || !price || price <= 0) {
+                showToast('Укажите название и корректную цену');
+                return;
+            }
+
+            const oldPriceVal = Number(document.getElementById('editProductOldPrice').value);
+            const data = {
+                name,
+                category: document.getElementById('editProductCategory').value,
+                weight: document.getElementById('editProductWeight').value.trim(),
+                price,
+                oldPrice: oldPriceVal > price ? oldPriceVal : null,
+                emoji: document.getElementById('editProductEmoji').value.trim() || '🔥',
+                image: document.getElementById('editProductImage').value.trim() || null,
+                badge: document.getElementById('editProductBadge').value.trim() || null,
+                desc: document.getElementById('editProductDesc').value.trim(),
+                popular: 95
+            };
+
+            if (idVal) {
+                const idx = products.findIndex(p => p.id === Number(idVal));
+                if (idx !== -1) {
+                    products[idx] = { ...products[idx], ...data };
+                }
+                showToast('✅ Блюдо обновлено');
+            } else {
+                const newId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
+                products.unshift({ id: newId, ...data });
+                showToast('✅ Новое блюдо добавлено в меню');
+            }
+
+            saveProductsToStorage();
+            renderProducts();
+            updateCartUI();
+            closeMenuEditorModal();
+        }
+
+        function deleteProduct(id) {
+            products = products.filter(p => p.id !== id);
+            delete cart[id];
+            saveProductsToStorage();
+            saveCartToStorage();
+            renderProducts();
+            updateCartUI();
+            showToast('🗑️ Позиция удалена из меню');
+        }
+
+        function resetDefaultMenu() {
+            products = [...DEFAULT_PRODUCTS];
+            saveProductsToStorage();
+            renderProducts();
+            updateCartUI();
+            showToast('🔄 Исходное меню восстановлено');
+        }
+
+        // --- TOAST УВЕДОМЛЕНИЯ ---
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-6');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-6');
+            }, 2600);
+        }
+    </script>
+</body>
+</html>

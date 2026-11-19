@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #EA580C;
+  --color-brand-hover: #C2410C;
+  --color-brand-light: #FFF7ED;
+  --color-brand-soft: #FFEDD5;
+  --color-brand-accent: #16A34A;
+  --color-brand-dark: #18181B;
+  --color-brand-surface: #F8F7F4;
+
+  --font-sans: "Inter", sans-serif;
+
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.03);
+  --shadow-fire: 0 10px 25px -5px rgba(234, 88, 12, 0.35);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.animate-pulse-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: #16A34A;
+  animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+@keyframes flame-dance {
+  0%,
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  20% {
+    transform: translateY(-1.5px) scale(1.14, 0.92) rotate(-7deg);
+  }
+  45% {
+    transform: translateY(-3px) scale(0.93, 1.15) rotate(6deg);
+  }
+  70% {
+    transform: translateY(-1px) scale(1.1, 0.95) rotate(-4deg);
+  }
+}
+
+@keyframes icon-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.35);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 14px 30px -4px rgba(249, 115, 22, 0.65);
+  }
+}
+
+@keyframes ember-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes spark-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.2);
+  }
+}
+
+@keyframes brand-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes brand-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+.animate-flame-dance {
+  transform-origin: center bottom;
+  animation: flame-dance 1.7s ease-in-out infinite;
+}
+
+.animate-icon-breathe {
+  animation: icon-breathe 2.2s ease-in-out infinite;
+}
+
+.animate-ember-glow {
+  animation: ember-glow 2.2s ease-in-out infinite;
+}
+
+.animate-spark-rise {
+  animation: spark-rise 1.8s ease-out infinite;
+}
+
+.animate-brand-shimmer {
+  background-size: 250% auto;
+  animation: brand-shimmer 2.6s linear infinite;
+}
+
+.animate-brand-float {
+  animation: brand-float 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flame-dance,
+  .animate-icon-breathe,
+  .animate-ember-glow,
+  .animate-spark-rise,
+  .animate-brand-shimmer,
+  .animate-brand-float,
+  .animate-pulse-ring::before {
+    animation: none;
+  }
+}
+
