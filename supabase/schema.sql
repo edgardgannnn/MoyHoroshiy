@@ -8,15 +8,18 @@
 create table if not exists public.admin_users (
   id uuid primary key default gen_random_uuid(),
   user_id uuid unique references auth.users(id) on delete cascade,
-  email text unique not null,
+  email text unique not null check (btrim(email) <> ''),
   created_at timestamptz not null default now()
 );
+
+create unique index if not exists idx_admin_users_email_lower
+  on public.admin_users (lower(email));
 
 -- 2. Таблица категорий меню
 create table if not exists public.categories (
   id serial primary key,
-  slug text unique not null,
-  name text not null,
+  slug text unique not null check (slug <> 'all' and btrim(slug) <> ''),
+  name text not null check (btrim(name) <> ''),
   icon text not null default '🍽️',
   sort_order integer not null default 0,
   is_visible boolean not null default true,
@@ -24,13 +27,16 @@ create table if not exists public.categories (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_categories_visible_sort
+  on public.categories (is_visible, sort_order, id);
+
 -- 3. Таблица блюд меню
 create table if not exists public.products (
   id serial primary key,
-  name text not null,
-  category text not null,
+  name text not null check (btrim(name) <> ''),
+  category text not null check (btrim(category) <> ''),
   price integer not null check (price > 0),
-  old_price integer check (old_price is null or old_price > 0),
+  old_price integer check (old_price is null or old_price > price),
   weight text not null default '',
   emoji text not null default '🔥',
   image_url text,
@@ -42,20 +48,12 @@ create table if not exists public.products (
   updated_at timestamptz not null default now()
 );
 
--- 4. Таблица заказов
-create table if not exists public.orders (
-  id serial primary key,
-  order_number integer not null,
-  items jsonb not null,
-  subtotal integer not null,
-  discount integer not null default 0,
-  final_total integer not null,
-  promo_code text,
-  has_gift boolean not null default false,
-  created_at timestamptz not null default now()
-);
+create index if not exists idx_products_category_avail
+  on public.products (category, is_available);
 
--- 5. Функция проверки прав владельца для RLS-политик
+-- 4. Функция проверки прав владельца для RLS-политик
+-- После привязки user_id доступ определяется строго по user_id = auth.uid().
+-- По email разрешено только первичное сопоставление при user_id IS NULL и подтверждённом email.
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -71,16 +69,41 @@ as $$
         select 1
         from public.admin_users a
         where a.user_id = auth.uid()
-           or lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      )
+      or (
+        coalesce((auth.jwt() ->> 'email_verified')::boolean, false) = true
+        and exists (
+          select 1
+          from public.admin_users a
+          where a.user_id is null
+            and lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+        )
       )
     )
   );
 $$;
 
--- 6. Автообновление updated_at
+-- 6. Нормализация email и автообновление updated_at
+create or replace function public.normalize_admin_email()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.email = lower(btrim(new.email));
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_admin_users_normalize_email on public.admin_users;
+create trigger trg_admin_users_normalize_email
+  before insert or update on public.admin_users
+  for each row execute function public.normalize_admin_email();
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -102,9 +125,8 @@ create trigger trg_products_updated_at
 alter table public.admin_users enable row level security;
 alter table public.categories enable row level security;
 alter table public.products enable row level security;
-alter table public.orders enable row level security;
 
--- Политики для admin_users: читать может только сам авторизованный владелец
+-- Политики для admin_users: читать может только сам привязанный владелец (или при первичной привязке по подтверждённому email)
 drop policy if exists "Admin users can view own record" on public.admin_users;
 create policy "Admin users can view own record"
   on public.admin_users
@@ -112,17 +134,20 @@ create policy "Admin users can view own record"
   to authenticated
   using (
     user_id = auth.uid()
-    or lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
-    or public.is_admin()
+    or (
+      user_id is null
+      and coalesce((auth.jwt() ->> 'email_verified')::boolean, false) = true
+      and lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    )
   );
 
--- Политики для categories: все видят категории, изменять может только владелец
+-- Политики для categories: посетители видят только видимые категории (и в REST, и в Realtime), админ — все
 drop policy if exists "Public can read categories" on public.categories;
 create policy "Public can read categories"
   on public.categories
   for select
   to anon, authenticated
-  using (true);
+  using (is_visible = true or public.is_admin());
 
 drop policy if exists "Only admins can insert categories" on public.categories;
 create policy "Only admins can insert categories"
@@ -146,13 +171,30 @@ create policy "Only admins can delete categories"
   to authenticated
   using (public.is_admin());
 
--- Политики для products: все видят меню, изменять может только владелец
+-- Политики для products: посетители видят только доступные блюда из видимых категорий (и в REST, и в Realtime), админ — все
 drop policy if exists "Public can read products" on public.products;
 create policy "Public can read products"
   on public.products
   for select
   to anon, authenticated
-  using (true);
+  using (
+    public.is_admin()
+    or (
+      is_available = true
+      and not exists (
+        select 1
+        from public.categories c
+        where c.is_visible = false
+          and (
+            c.slug = products.category
+            or (
+              c.slug = 'mangal_all'
+              and products.category in ('mangal_all', 'shashlik', 'lula', 'grill_veg')
+            )
+          )
+      )
+    )
+  );
 
 drop policy if exists "Only admins can insert products" on public.products;
 create policy "Only admins can insert products"
@@ -173,21 +215,6 @@ drop policy if exists "Only admins can delete products" on public.products;
 create policy "Only admins can delete products"
   on public.products
   for delete
-  to authenticated
-  using (public.is_admin());
-
--- Политики для orders: посетители могут оформлять заказы, читать может только владелец
-drop policy if exists "Public can create orders" on public.orders;
-create policy "Public can create orders"
-  on public.orders
-  for insert
-  to anon, authenticated
-  with check (true);
-
-drop policy if exists "Only admins can read orders" on public.orders;
-create policy "Only admins can read orders"
-  on public.orders
-  for select
   to authenticated
   using (public.is_admin());
 

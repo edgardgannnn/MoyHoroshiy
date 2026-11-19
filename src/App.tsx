@@ -4,6 +4,7 @@
  */
 
 import {
+  Calculator,
   ExternalLink,
   Flame,
   FolderKanban,
@@ -25,7 +26,7 @@ import {
   AdminLoginView,
   CategoryManagerModal,
 } from './components/AdminPanel';
-import { CartDrawer } from './components/CartDrawer';
+import { CostEstimateDrawer } from './components/CostEstimateDrawer';
 import {
   ContactsModal,
   MenuEditorModal,
@@ -36,7 +37,6 @@ import {
   CATEGORIES as DEFAULT_CATEGORIES,
   CATEGORY_TITLES,
   DEFAULT_PRODUCTS,
-  GIFT_THRESHOLD,
 } from './data/menu';
 import {
   type AuthSession,
@@ -56,15 +56,25 @@ function isAdminLocation(): boolean {
   );
 }
 
-function loadSessionCart(): Record<number, number> {
+function loadSessionEstimate(): Record<number, number> {
   try {
-    const raw = window.sessionStorage.getItem('mh_session_cart');
+    const raw = window.sessionStorage.getItem('mh_cost_estimate');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const clean: Record<number, number> = {};
+        for (const [key, val] of Object.entries(parsed)) {
+          const id = Number(key);
+          const qty = Math.floor(Number(val));
+          if (Number.isInteger(id) && id > 0 && Number.isFinite(qty) && qty > 0) {
+            clean[id] = qty;
+          }
+        }
+        return clean;
+      }
     }
   } catch {
-    // Fallback to empty cart
+    // Fallback to empty selection
   }
   return {};
 }
@@ -93,16 +103,14 @@ export default function App() {
     DEFAULT_STORE_CATEGORIES
   );
 
-  const [cart, setCart] = useState<Record<number, number>>(loadSessionCart);
+  const [estimateMap, setEstimateMap] = useState<Record<number, number>>(loadSessionEstimate);
+  const [persons, setPersons] = useState<number>(1);
   const [currentCategory, setCurrentCategory] = useState<FilterCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyDiscounts, setOnlyDiscounts] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
-  const [promoApplied, setPromoApplied] = useState(false);
-  const [promoInput, setPromoInput] = useState('');
 
-  const [cartOpen, setCartOpen] = useState(false);
-  const [activeOrderNumber, setActiveOrderNumber] = useState<number | null>(null);
+  const [estimateOpen, setEstimateOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   const [editorOpen, setEditorOpen] = useState(false);
@@ -130,11 +138,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.sessionStorage.setItem('mh_session_cart', JSON.stringify(cart));
+      window.sessionStorage.setItem('mh_cost_estimate', JSON.stringify(estimateMap));
     } catch {
       // Ignore storage quota errors
     }
-  }, [cart]);
+  }, [estimateMap]);
 
   useEffect(() => {
     return () => {
@@ -442,7 +450,7 @@ export default function App() {
       return;
     }
 
-    setCart((prev) => {
+    setEstimateMap((prev) => {
       const copy = { ...prev };
       delete copy[id];
       return copy;
@@ -539,45 +547,40 @@ export default function App() {
     return [...list].sort((a, b) => (b.popular || 0) - (a.popular || 0));
   }, [products, currentCategory, onlyDiscounts, searchQuery, sortBy]);
 
-  const { totalCount, subtotal, discount, finalTotal, hasGift, cartItems, upsellItems } =
+  const { totalPortions, distinctCount, finalTotal, estimateItems, upsellItems } =
     useMemo(() => {
-      let count = 0;
-      let sub = 0;
+      let portions = 0;
+      let total = 0;
       const items: Array<Product & { qty: number }> = [];
 
-      for (const [idStr, qty] of Object.entries(cart)) {
+      for (const [idStr, qty] of Object.entries(estimateMap)) {
         const product = products.find((p) => p.id === Number(idStr));
         if (product && qty > 0) {
-          count += qty;
-          sub += product.price * qty;
+          portions += qty;
+          total += product.price * qty;
           items.push({ ...product, qty });
         }
       }
 
-      const disc = promoApplied ? Math.round(sub * 0.2) : 0;
-      const total = Math.max(0, sub - disc);
-      const gift = sub >= GIFT_THRESHOLD;
       const upsells = products
         .filter(
           (p) =>
-            (p.category === 'sauces' || p.category === 'drinks') && !cart[p.id]
+            (p.category === 'sauces' || p.category === 'drinks') && !estimateMap[p.id]
         )
         .slice(0, 4);
 
       return {
-        totalCount: count,
-        subtotal: sub,
-        discount: disc,
+        totalPortions: portions,
+        distinctCount: items.length,
         finalTotal: total,
-        hasGift: gift,
-        cartItems: items,
+        estimateItems: items,
         upsellItems: upsells,
       };
-    }, [cart, products, promoApplied]);
+    }, [estimateMap, products]);
 
   const changeQty = useCallback(
     (id: number, delta: number) => {
-      setCart((prev) => {
+      setEstimateMap((prev) => {
         const nextQty = (prev[id] || 0) + delta;
         if (nextQty <= 0) {
           const copy = { ...prev };
@@ -588,57 +591,57 @@ export default function App() {
       });
       if (delta > 0) {
         const item = products.find((p) => p.id === id);
-        if (item) showToast(`🔥 Добавлено: ${item.name}`);
+        if (item) showToast(`🧮 Добавлено в расчёт: ${item.name}`);
       }
     },
     [products, showToast]
   );
 
-  const clearCart = useCallback(() => {
-    setCart({});
-    showToast('Корзина очищена');
+  const clearEstimate = useCallback(() => {
+    setEstimateMap({});
+    showToast('Расчёт стоимости очищен');
   }, [showToast]);
 
-  const applyPromo = useCallback(() => {
-    if (promoInput.trim().toUpperCase() === 'MANGAL20') {
-      setPromoApplied(true);
-      showToast('🎉 Скидка 20% активирована!');
-    } else {
-      showToast('❌ Неверный промокод. Попробуйте MANGAL20');
+  const handleCopyEstimate = useCallback(async () => {
+    if (estimateItems.length === 0) return;
+
+    const lines = [
+      'Расчёт стоимости меню «Мой хороший»:',
+      '',
+      ...estimateItems.map(
+        (item, idx) =>
+          `${idx + 1}. ${item.name} — ${item.qty} шт. × ${item.price.toLocaleString('ru-RU')} ₽ = ${(item.price * item.qty).toLocaleString('ru-RU')} ₽`
+      ),
+      '',
+      `Всего позиций: ${distinctCount} (${totalPortions} порц.)`,
+      `Итоговая стоимость: ${finalTotal.toLocaleString('ru-RU')} ₽`,
+    ];
+
+    if (persons > 1) {
+      lines.push(
+        `Количество человек: ${persons} (≈ ${Math.round(finalTotal / persons).toLocaleString('ru-RU')} ₽ / чел.)`
+      );
     }
-  }, [promoInput, showToast]);
 
-  const checkout = useCallback(async () => {
-    const items = Object.entries(cart)
-      .map(([id, qty]) => ({ id: Number(id), qty }))
-      .filter((entry) => entry.qty > 0);
-
-    if (items.length === 0) return;
-
-    let orderNum = Math.floor(1000 + Math.random() * 9000);
     try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items,
-          promoCode: promoApplied ? 'MANGAL20' : undefined,
-        }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { orderNumber?: number };
-        if (data.orderNumber) orderNum = data.orderNumber;
-      }
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('📋 Расчёт стоимости скопирован');
     } catch {
-      // Fallback order number if network fails
+      showToast(`Итого по расчёту: ${finalTotal.toLocaleString('ru-RU')} ₽`);
     }
+  }, [distinctCount, estimateItems, finalTotal, persons, showToast, totalPortions]);
 
-    setActiveOrderNumber(orderNum);
-    setCart({});
-    setCartOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    showToast(`🔥 Заказ #${orderNum} передан на мангал!`);
-  }, [cart, promoApplied, showToast]);
+  useEffect(() => {
+    if (currentCategory === 'all') return;
+    const visibleIds = new Set(categories.map((c) => c.id));
+    const isValid =
+      visibleIds.has(currentCategory) ||
+      (visibleIds.has('mangal_all') &&
+        ['shashlik', 'lula', 'grill_veg'].includes(currentCategory));
+    if (!isValid) {
+      setCurrentCategory('all');
+    }
+  }, [categories, currentCategory]);
 
   const isMangalActive = ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(
     currentCategory
@@ -842,27 +845,29 @@ export default function App() {
               </div>
             </div>
 
-            {/* Кнопка корзины (кнопка админ-панели скрыта от обычных посетителей) */}
+            {/* Кнопка раздела «Расчёт стоимости» */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => setCartOpen(true)}
+                onClick={() => setEstimateOpen(true)}
                 className="hidden md:flex items-center gap-3 bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white font-bold px-5 py-2.5 rounded-2xl shadow-fire transition-all active:scale-95"
               >
                 <div className="relative">
-                  <Flame className="w-5 h-5" />
-                  {totalCount > 0 && (
+                  <Calculator className="w-5 h-5" />
+                  {totalPortions > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 bg-white text-brand text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow tabular-nums">
-                      {totalCount}
+                      {totalPortions}
                     </span>
                   )}
                 </div>
                 <div className="flex flex-col items-start leading-tight">
                   <span className="text-sm font-extrabold tabular-nums">
-                    {totalCount > 0 ? `${finalTotal.toLocaleString('ru-RU')} ₽` : 'Корзина'}
+                    {totalPortions > 0
+                      ? `${finalTotal.toLocaleString('ru-RU')} ₽`
+                      : 'Расчёт стоимости'}
                   </span>
                   <span className="text-[10px] text-white/80 font-medium">
-                    {totalCount > 0 ? `${totalCount} поз. • 35 мин` : 'Бесплатно'}
+                    {totalPortions > 0 ? `${distinctCount} поз. в расчёте` : 'Выберите блюда'}
                   </span>
                 </div>
               </button>
@@ -884,39 +889,6 @@ export default function App() {
           </div>
         </div>
       </header>
-
-      {/* ТРЕКЕР АКТИВНОГО ЗАКАЗА */}
-      {activeOrderNumber !== null && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="bg-brand-dark text-white rounded-3xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-white/10">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-brand flex items-center justify-center text-2xl shrink-0 animate-pulse">
-                🔥
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="bg-orange-500/20 text-orange-400 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                    На мангале • ~30 мин
-                  </span>
-                  <span className="text-xs text-gray-400 tabular-nums">
-                    Заказ #{activeOrderNumber}
-                  </span>
-                </div>
-                <h4 className="font-bold text-base sm:text-lg mt-1">
-                  Шашлычник Рустам уже снял шампуры с углей и пакует в фольгу
-                </h4>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveOrderNumber(null)}
-              className="text-xs text-gray-400 hover:text-white underline self-end sm:self-center"
-            >
-              Скрыть
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ОСНОВНОЙ КОНТЕНТ */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -1205,7 +1177,7 @@ export default function App() {
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
                       {sectionItems.map((item) => {
-                        const qty = cart[item.id] || 0;
+                        const qty = estimateMap[item.id] || 0;
                         return (
                           <div
                             key={item.id}
@@ -1290,7 +1262,7 @@ export default function App() {
                                   className="bg-orange-50 hover:bg-brand text-brand hover:text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition-all flex items-center gap-1 active:scale-95"
                                 >
                                   <Plus className="w-4 h-4" />
-                                  <span>В корзину</span>
+                                  <span>В расчёт</span>
                                 </button>
                               ) : (
                                 <div className="flex items-center gap-2 bg-brand text-white rounded-xl px-2 py-1.5 shadow-sm">
@@ -1325,7 +1297,7 @@ export default function App() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
               {filteredProducts.map((item) => {
-                const qty = cart[item.id] || 0;
+                const qty = estimateMap[item.id] || 0;
                 return (
                   <div
                     key={item.id}
@@ -1410,7 +1382,7 @@ export default function App() {
                           className="bg-orange-50 hover:bg-brand text-brand hover:text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition-all flex items-center gap-1 active:scale-95"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>В корзину</span>
+                          <span>В расчёт</span>
                         </button>
                       ) : (
                         <div className="flex items-center gap-2 bg-brand text-white rounded-xl px-2 py-1.5 shadow-sm">
@@ -1442,53 +1414,51 @@ export default function App() {
         </section>
       </main>
 
-      {/* ПЛАВАЮЩАЯ КНОПКА КОРЗИНЫ ДЛЯ МОБИЛЬНЫХ */}
+      {/* ПЛАВАЮЩАЯ КНОПКА РАСЧЁТА СТОИМОСТИ ДЛЯ МОБИЛЬНЫХ */}
       <div
         className={`fixed bottom-4 left-4 right-4 z-40 md:hidden transition-all duration-300 transform ${
-          totalCount > 0 ? 'translate-y-0' : 'translate-y-32'
+          totalPortions > 0 ? 'translate-y-0' : 'translate-y-32'
         }`}
       >
         <button
           type="button"
-          onClick={() => setCartOpen(true)}
+          onClick={() => setEstimateOpen(true)}
           className="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] text-white font-bold py-3.5 px-5 rounded-2xl shadow-fire flex items-center justify-between active:scale-95"
         >
           <div className="flex items-center gap-2.5">
             <span className="text-xs bg-white text-brand w-6 h-6 rounded-full font-black flex items-center justify-center tabular-nums">
-              {totalCount}
+              {totalPortions}
             </span>
-            <span className="text-xs text-white/90 font-medium">35 мин</span>
+            <span className="text-xs text-white/90 font-medium">{distinctCount} поз.</span>
           </div>
-          <span className="text-base font-extrabold">Оформить заказ</span>
+          <span className="text-base font-extrabold">Расчёт стоимости</span>
           <span className="text-base font-black tabular-nums">
             {finalTotal.toLocaleString('ru-RU')} ₽
           </span>
         </button>
       </div>
 
-      {/* БОКОВАЯ КОРЗИНА */}
-      <CartDrawer
-        isOpen={cartOpen}
-        onClose={() => setCartOpen(false)}
-        cartItems={cartItems}
+      {/* РАЗДЕЛ «РАСЧЁТ СТОИМОСТИ» */}
+      <CostEstimateDrawer
+        isOpen={estimateOpen}
+        onClose={() => setEstimateOpen(false)}
+        items={estimateItems}
         upsellItems={upsellItems}
-        subtotal={subtotal}
-        discount={discount}
+        distinctCount={distinctCount}
+        totalPortions={totalPortions}
         finalTotal={finalTotal}
-        hasGift={hasGift}
-        promoApplied={promoApplied}
-        promoInput={promoInput}
-        onPromoInputChange={setPromoInput}
-        onApplyPromo={applyPromo}
+        persons={persons}
+        onPersonsChange={setPersons}
         onChangeQty={changeQty}
-        onClearCart={clearCart}
-        onCheckout={checkout}
+        onClear={clearEstimate}
+        onCopyEstimate={handleCopyEstimate}
+        onOpenContacts={() => setContactsModalOpen(true)}
       />
 
       {/* МОДАЛЬНОЕ ОКНО КАРТОЧКИ БЛЮДА */}
       <ProductModal
         product={selectedProduct}
-        qty={selectedProduct ? cart[selectedProduct.id] || 0 : 0}
+        qty={selectedProduct ? estimateMap[selectedProduct.id] || 0 : 0}
         onClose={() => setSelectedProduct(null)}
         onAdd={(id) => changeQty(id, 1)}
       />

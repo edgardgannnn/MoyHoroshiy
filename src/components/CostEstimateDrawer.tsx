@@ -1,48 +1,43 @@
-import { Flame, Trash2, X } from 'lucide-react';
-import { GIFT_THRESHOLD } from '../data/menu';
+import { Calculator, Copy, Phone, Trash2, Users, X } from 'lucide-react';
 import type { Product } from '../types';
 
-interface CartItem extends Product {
+export interface EstimateItem extends Product {
   qty: number;
 }
 
-interface CartDrawerProps {
+interface CostEstimateDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  cartItems: CartItem[];
+  items: EstimateItem[];
   upsellItems: Product[];
-  subtotal: number;
-  discount: number;
+  distinctCount: number;
+  totalPortions: number;
   finalTotal: number;
-  hasGift: boolean;
-  promoApplied: boolean;
-  promoInput: string;
-  onPromoInputChange: (val: string) => void;
-  onApplyPromo: () => void;
+  persons: number;
+  onPersonsChange: (nextPersons: number) => void;
   onChangeQty: (id: number, delta: number) => void;
-  onClearCart: () => void;
-  onCheckout: () => void;
+  onClear: () => void;
+  onCopyEstimate: () => void;
+  onOpenContacts: () => void;
 }
 
-export function CartDrawer({
+export function CostEstimateDrawer({
   isOpen,
   onClose,
-  cartItems,
+  items,
   upsellItems,
-  subtotal,
-  discount,
+  distinctCount,
+  totalPortions,
   finalTotal,
-  hasGift,
-  promoApplied,
-  promoInput,
-  onPromoInputChange,
-  onApplyPromo,
+  persons,
+  onPersonsChange,
   onChangeQty,
-  onClearCart,
-  onCheckout,
-}: CartDrawerProps) {
-  const pct = Math.min(100, Math.round((subtotal / GIFT_THRESHOLD) * 100));
-  const leftForGift = GIFT_THRESHOLD - subtotal;
+  onClear,
+  onCopyEstimate,
+  onOpenContacts,
+}: CostEstimateDrawerProps) {
+  const safePersons = Math.max(1, persons);
+  const perPersonTotal = safePersons > 0 ? Math.round(finalTotal / safePersons) : finalTotal;
 
   return (
     <div
@@ -63,20 +58,20 @@ export function CartDrawer({
           }`}
         >
           <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-white">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-black text-gray-900">Ваш заказ</h2>
-                <span className="text-xs bg-orange-50 text-brand font-extrabold px-2.5 py-0.5 rounded-full">
-                  35 мин
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-xl font-black text-gray-900">Расчёт стоимости</h2>
+              {totalPortions > 0 && (
+                <span className="text-xs bg-orange-50 text-brand font-extrabold px-2.5 py-0.5 rounded-full tabular-nums">
+                  {totalPortions} порц.
                 </span>
-              </div>
+              )}
             </div>
             <div className="flex items-center gap-1">
-              {cartItems.length > 0 && (
+              {items.length > 0 && (
                 <button
                   type="button"
-                  onClick={onClearCart}
-                  title="Очистить корзину"
+                  onClick={onClear}
+                  title="Очистить расчёт"
                   className="p-2 text-gray-400 hover:text-brand rounded-full hover:bg-gray-100 transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -85,7 +80,7 @@ export function CartDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Закрыть корзину"
+                aria-label="Закрыть расчёт стоимости"
                 className="p-2 text-gray-400 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -93,37 +88,48 @@ export function CartDrawer({
             </div>
           </div>
 
-          <div className="px-5 py-3 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-orange-100">
-            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-              <span className="text-gray-800">
-                {hasGift
-                  ? '🎉 Подарок открыт: лаваш, лук и сацебели!'
-                  : `Ещё ${leftForGift.toLocaleString('ru-RU')} ₽ до набора к шашлыку 🫓`}
-              </span>
-              <span className="text-brand tabular-nums">
-                {Math.min(subtotal, GIFT_THRESHOLD).toLocaleString('ru-RU')} / 1 500 ₽
-              </span>
+          <div className="px-5 py-3 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-orange-100 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
+              <Users className="w-4 h-4 text-brand shrink-0" />
+              <span>Количество человек</span>
             </div>
-            <div className="w-full h-2 bg-orange-200/60 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-brand to-amber-500 rounded-full transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
+            <div className="flex items-center gap-2 bg-white border border-orange-200/80 rounded-xl px-2 py-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => onPersonsChange(Math.max(1, safePersons - 1))}
+                aria-label="Уменьшить количество человек"
+                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+              >
+                −
+              </button>
+              <span className="text-xs font-black min-w-[20px] text-center tabular-nums text-gray-900">
+                {safePersons}
+              </span>
+              <button
+                type="button"
+                onClick={() => onPersonsChange(Math.min(999, safePersons + 1))}
+                aria-label="Увеличить количество человек"
+                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+              >
+                +
+              </button>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             <div className="space-y-3">
-              {cartItems.length === 0 ? (
-                <div className="text-center py-10">
-                  <div className="text-5xl mb-3">🍢</div>
-                  <h4 className="font-black text-gray-900">На мангале пока пусто</h4>
-                  <p className="text-xs text-gray-400 mt-1">
-                    Выберите сочный шашлык или свежий салат из меню
+              {items.length === 0 ? (
+                <div className="text-center py-12">
+                  <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-orange-50 text-brand flex items-center justify-center">
+                    <Calculator className="w-7 h-7" />
+                  </div>
+                  <h4 className="font-black text-gray-900">Список для расчёта пока пуст</h4>
+                  <p className="text-xs text-gray-400 mt-1.5 max-w-[260px] mx-auto leading-relaxed">
+                    Выбирайте блюда в меню, чтобы рассчитать итоговую стоимость и бюджет на человека
                   </p>
                 </div>
               ) : (
-                cartItems.map((item) => (
+                items.map((item) => (
                   <div
                     key={item.id}
                     className="flex items-center justify-between gap-3 bg-gray-50 p-3 rounded-2xl"
@@ -143,6 +149,10 @@ export function CartDrawer({
                       <div className="min-w-0">
                         <div className="text-xs sm:text-sm font-bold text-gray-900 truncate">
                           {item.name}
+                        </div>
+                        <div className="text-[11px] text-gray-400 font-medium tabular-nums mt-0.5">
+                          {item.price.toLocaleString('ru-RU')} ₽ × {item.qty}
+                          {item.weight ? ` · ${item.weight}` : ''}
                         </div>
                         <div className="text-xs font-extrabold text-brand mt-0.5 tabular-nums">
                           {(item.price * item.qty).toLocaleString('ru-RU')} ₽
@@ -176,7 +186,7 @@ export function CartDrawer({
             {upsellItems.length > 0 && (
               <div className="pt-4 border-t border-gray-100">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-3">
-                  Не забудьте к шашлыку
+                  Добавить к расчёту
                 </h4>
                 <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
                   {upsellItems.map((item) => (
@@ -192,7 +202,7 @@ export function CartDrawer({
                           {item.name}
                         </div>
                         <div className="text-xs font-extrabold text-brand tabular-nums">
-                          + {item.price} ₽
+                          + {item.price.toLocaleString('ru-RU')} ₽
                         </div>
                       </div>
                     </button>
@@ -203,64 +213,49 @@ export function CartDrawer({
           </div>
 
           <div className="p-5 border-t border-gray-100 bg-gray-50/80 space-y-4">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={promoInput}
-                onChange={(e) => onPromoInputChange(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') onApplyPromo();
-                }}
-                placeholder="Промокод MANGAL20"
-                className="flex-1 px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-bold uppercase focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none"
-              />
-              <button
-                type="button"
-                onClick={onApplyPromo}
-                className="px-4 py-2.5 bg-brand-dark hover:bg-black text-white text-xs font-bold rounded-xl transition-colors"
-              >
-                Применить
-              </button>
-            </div>
-
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-gray-500 text-xs">
-                <span>Блюда</span>
+                <span>Выбрано блюд</span>
                 <span className="font-semibold text-gray-800 tabular-nums">
-                  {subtotal.toLocaleString('ru-RU')} ₽
+                  {distinctCount} поз. ({totalPortions} порц.)
                 </span>
               </div>
-              {promoApplied && discount > 0 && (
-                <div className="flex justify-between text-green-600 font-bold text-xs">
-                  <span>Скидка по промокоду (-20%)</span>
-                  <span className="tabular-nums">-{discount.toLocaleString('ru-RU')} ₽</span>
+              {safePersons > 1 && items.length > 0 && (
+                <div className="flex justify-between text-gray-600 text-xs">
+                  <span>На 1 человека ({safePersons} чел.)</span>
+                  <span className="font-bold text-gray-900 tabular-nums">
+                    ≈ {perPersonTotal.toLocaleString('ru-RU')} ₽
+                  </span>
                 </div>
               )}
-              {hasGift && (
-                <div className="flex justify-between text-brand font-bold text-xs">
-                  <span>🎁 Лаваш, лук и соус Сацебели</span>
-                  <span>0 ₽</span>
-                </div>
-              )}
-              <div className="flex justify-between text-gray-500 text-xs">
-                <span>Доставка в термосумке</span>
-                <span className="text-green-600 font-bold">Бесплатно</span>
-              </div>
               <div className="flex justify-between text-lg font-black text-gray-900 pt-2.5 border-t border-gray-200/80">
-                <span>Итого к оплате</span>
+                <span>Итоговая стоимость</span>
                 <span className="tabular-nums">{finalTotal.toLocaleString('ru-RU')} ₽</span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onCheckout}
-              disabled={cartItems.length === 0}
-              className="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none text-white font-extrabold py-4 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2 active:scale-95"
-            >
-              <span>Отправить на мангал</span>
-              <Flame className="w-4 h-4" />
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onCopyEstimate}
+                disabled={items.length === 0}
+                className="w-full bg-white hover:bg-gray-100 disabled:bg-gray-100 disabled:text-gray-300 border border-gray-200 text-gray-800 font-bold py-3.5 px-4 rounded-2xl transition-all flex items-center justify-center gap-2 text-xs sm:text-sm"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Скопировать расчёт</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenContacts();
+                }}
+                className="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white font-extrabold py-3.5 px-4 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm"
+              >
+                <Phone className="w-4 h-4" />
+                <span>Связаться с нами</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

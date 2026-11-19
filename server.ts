@@ -471,57 +471,140 @@ function extractStoragePathFromPublicUrl(url: string | null | undefined): string
   return decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
 }
 
+function isProductInVisibleCategories(
+  productCategory: string,
+  visibleSlugs: Set<string>
+): boolean {
+  if (visibleSlugs.has(productCategory)) return true;
+  if (
+    visibleSlugs.has('mangal_all') &&
+    ['shashlik', 'lula', 'grill_veg'].includes(productCategory)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function validateProductCategory(
+  client: SupabaseClient,
+  category: string
+): Promise<boolean> {
+  const { data, error } = await client.from('categories').select('slug');
+  if (error || !data) return false;
+  const slugs = new Set(data.map((row) => row.slug));
+  if (slugs.has(category)) return true;
+  if (
+    slugs.has('mangal_all') &&
+    ['shashlik', 'lula', 'grill_veg'].includes(category)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function verifyOwnerPermission(
   user: User,
   userClient: SupabaseClient
 ): Promise<boolean> {
   const userEmail = (user.email || '').trim().toLowerCase();
+  const isEmailConfirmed = Boolean(
+    user.email_confirmed_at ||
+      (user as { confirmed_at?: string | null }).confirmed_at ||
+      user.user_metadata?.email_verified
+  );
 
   if (user.app_metadata && user.app_metadata.role === 'admin') {
     return true;
   }
 
-  const emailInEnv = Boolean(userEmail && ADMIN_EMAILS.includes(userEmail));
-
   if (serviceSupabase) {
-    const { data: adminRow } = await serviceSupabase
+    // 1. После привязки доступ определяется строго по user_id
+    const { data: boundRow, error: boundError } = await serviceSupabase
       .from('admin_users')
       .select('id, user_id')
-      .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
-      .limit(1)
+      .eq('user_id', user.id)
       .maybeSingle();
 
-    if (adminRow) {
-      if (!adminRow.user_id) {
-        await serviceSupabase
-          .from('admin_users')
-          .update({ user_id: user.id })
-          .eq('id', adminRow.id);
+    if (boundError) {
+      console.error('Admin lookup by user_id error:', boundError);
+      return false;
+    }
+
+    if (boundRow) {
+      return true;
+    }
+
+    // 2. Первичное назначение администратора: требуем подтверждённый email и совпадение с ADMIN_EMAIL
+    if (!userEmail || !isEmailConfirmed || ADMIN_EMAILS.length === 0) {
+      return false;
+    }
+    if (!ADMIN_EMAILS.includes(userEmail)) {
+      return false;
+    }
+
+    const { data: emailRow, error: emailError } = await serviceSupabase
+      .from('admin_users')
+      .select('id, user_id')
+      .ilike('email', userEmail)
+      .maybeSingle();
+
+    if (emailError) {
+      console.error('Admin lookup by email error:', emailError);
+      return false;
+    }
+
+    if (emailRow) {
+      // Если запись уже привязана к другому user_id, доступ запрещён
+      if (emailRow.user_id && emailRow.user_id !== user.id) {
+        return false;
+      }
+      const { error: bindError } = await serviceSupabase
+        .from('admin_users')
+        .update({ user_id: user.id, email: userEmail })
+        .eq('id', emailRow.id)
+        .is('user_id', null);
+
+      if (bindError) {
+        console.error('Admin user_id binding error:', bindError);
+        return false;
       }
       return true;
     }
 
-    if (emailInEnv) {
-      await serviceSupabase
-        .from('admin_users')
-        .upsert({ user_id: user.id, email: userEmail }, { onConflict: 'email' });
-      return true;
-    }
-    return false;
-  }
+    const { error: insertError } = await serviceSupabase
+      .from('admin_users')
+      .insert({ user_id: user.id, email: userEmail });
 
-  if (emailInEnv) {
+    if (insertError) {
+      console.error('Admin insert error:', insertError);
+      return false;
+    }
     return true;
   }
 
-  const { data: selfAdminRow } = await userClient
+  // Fallback при отсутствии SUPABASE_SERVICE_ROLE_KEY: проверяем через userClient (с RLS)
+  const { data: boundSelfRow } = await userClient
     .from('admin_users')
     .select('id')
-    .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
-    .limit(1)
+    .eq('user_id', user.id)
     .maybeSingle();
 
-  return Boolean(selfAdminRow);
+  if (boundSelfRow) {
+    return true;
+  }
+
+  if (userEmail && isEmailConfirmed && ADMIN_EMAILS.includes(userEmail)) {
+    const { data: unboundSelfRow } = await userClient
+      .from('admin_users')
+      .select('id')
+      .is('user_id', null)
+      .ilike('email', userEmail)
+      .maybeSingle();
+
+    return Boolean(unboundSelfRow);
+  }
+
+  return false;
 }
 
 async function requireAdmin(
@@ -622,6 +705,7 @@ async function startServer() {
           .select(
             'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
           )
+          .eq('is_available', true)
           .order('popular', { ascending: false })
           .order('id', { ascending: false }),
       ]);
@@ -634,94 +718,20 @@ async function startServer() {
         return;
       }
 
+      const visibleCategories = (catResult.data || []).map(mapCategoryRow);
+      const visibleSlugs = new Set(visibleCategories.map((c) => c.id));
+      const visibleProducts = (prodResult.data || [])
+        .filter((row) => isProductInVisibleCategories(row.category, visibleSlugs))
+        .map(mapProductRow);
+
       res.json({
         configured: true,
-        categories: (catResult.data || []).map(mapCategoryRow),
-        products: (prodResult.data || []).map(mapProductRow),
+        categories: visibleCategories,
+        products: visibleProducts,
       });
     } catch (err) {
       console.error('Menu API error:', err);
       res.status(500).json({ error: 'Ошибка сервера при загрузке меню' });
-    }
-  });
-
-  app.post('/api/orders', async (req, res) => {
-    const body = req.body as {
-      items?: Array<{ id: number; qty: number }>;
-      promoCode?: string;
-    };
-
-    const items = Array.isArray(body?.items) ? body.items : [];
-    if (items.length === 0) {
-      res.status(400).json({ error: 'Корзина пуста' });
-      return;
-    }
-
-    const orderNumber = Math.floor(1000 + Math.random() * 9000);
-    const promo = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
-    const promoValid = promo === 'MANGAL20';
-
-    if (!isSupabaseConfigured || !publicSupabase) {
-      res.json({ orderNumber });
-      return;
-    }
-
-    try {
-      const productIds = items.map((i) => Number(i.id)).filter((id) => Number.isFinite(id));
-      const { data: dbProducts, error: prodError } = await publicSupabase
-        .from('products')
-        .select('id, name, price')
-        .in('id', productIds);
-
-      if (prodError) {
-        console.error('Order lookup error:', prodError);
-        res.json({ orderNumber });
-        return;
-      }
-
-      const priceMap = new Map<number, { name: string; price: number }>();
-      for (const row of dbProducts || []) {
-        priceMap.set(row.id, { name: row.name, price: row.price });
-      }
-
-      let subtotal = 0;
-      const normalizedItems: Array<{ id: number; name: string; price: number; qty: number }> = [];
-      for (const entry of items) {
-        const qty = Math.max(1, Math.min(99, Math.floor(Number(entry.qty) || 0)));
-        const info = priceMap.get(Number(entry.id));
-        if (info && qty > 0) {
-          subtotal += info.price * qty;
-          normalizedItems.push({
-            id: Number(entry.id),
-            name: info.name,
-            price: info.price,
-            qty,
-          });
-        }
-      }
-
-      if (normalizedItems.length === 0) {
-        res.status(400).json({ error: 'Выбранные блюда не найдены в меню' });
-        return;
-      }
-
-      const discount = promoValid ? Math.round(subtotal * 0.2) : 0;
-      const finalTotal = Math.max(0, subtotal - discount);
-
-      await publicSupabase.from('orders').insert({
-        order_number: orderNumber,
-        items: normalizedItems,
-        subtotal,
-        discount,
-        final_total: finalTotal,
-        promo_code: promoValid ? promo : null,
-        has_gift: subtotal >= 1500,
-      });
-
-      res.json({ orderNumber });
-    } catch (err) {
-      console.error('Order creation error:', err);
-      res.json({ orderNumber });
     }
   });
 
@@ -946,6 +956,12 @@ async function startServer() {
 
     try {
       const client = req.userSupabase!;
+      const validCategory = await validateProductCategory(client, category);
+      if (!validCategory) {
+        res.status(400).json({ error: 'Указана несуществующая категория меню' });
+        return;
+      }
+
       const { data, error } = await client
         .from('products')
         .insert({
@@ -1013,6 +1029,11 @@ async function startServer() {
 
     try {
       const client = req.userSupabase!;
+      const validCategory = await validateProductCategory(client, category);
+      if (!validCategory) {
+        res.status(400).json({ error: 'Указана несуществующая категория меню' });
+        return;
+      }
 
       const { data: existing } = await client
         .from('products')

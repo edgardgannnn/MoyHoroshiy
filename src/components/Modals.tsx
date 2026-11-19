@@ -55,7 +55,7 @@ export function ProductModal({ product, qty, onClose, onAdd }: ProductModalProps
 
         <h3 className="text-2xl font-black text-gray-900 leading-tight">{product.name}</h3>
         <p className="text-sm text-gray-600 mt-2.5 leading-relaxed">
-          {product.desc || 'Готовим на берёзовых углях сразу после подтверждения заказа.'}
+          {product.desc || 'Готовим на берёзовых углях из отборных свежих продуктов.'}
         </p>
 
         <div className="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between">
@@ -76,7 +76,7 @@ export function ProductModal({ product, qty, onClose, onAdd }: ProductModalProps
             className="bg-brand hover:bg-brand-hover text-white font-extrabold px-6 py-3.5 rounded-2xl shadow-fire transition-all flex items-center gap-2"
           >
             <span>
-              {qty > 0 ? `В корзине (${qty}) • Добавить ещё` : 'Добавить в корзину'}
+              {qty > 0 ? `В расчёте (${qty}) • Добавить ещё` : 'Добавить в расчёт'}
             </span>
           </button>
         </div>
@@ -532,7 +532,7 @@ interface ContactsModalProps {
 
 const CONTACT_PHONES = [
   {
-    label: 'Доставка в организации и приём заказов',
+    label: 'Доставка в организации и подбор меню',
     display: '+7 (927) 629-55-60',
     href: 'tel:+79276295560',
     hours: 'Ежедневно · обговорим меню, объём и время доставки',

@@ -1,0 +1,1314 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const STORAGE_BUCKET = 'menu-images';
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+const SUPABASE_ANON_KEY = (
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  ''
+).trim();
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const ADMIN_EMAILS = (process.env.ADMIN_EMAIL || '')
+  .split(',')
+  .map((item) => item.trim().toLowerCase())
+  .filter(Boolean);
+
+const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+const publicSupabase = isSupabaseConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
+
+const serviceSupabase =
+  isSupabaseConfigured && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+    : null;
+
+function createUserSupabase(accessToken: string): SupabaseClient {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  });
+}
+
+interface CategoryRow {
+  id: number;
+  slug: string;
+  name: string;
+  icon: string;
+  sort_order: number;
+  is_visible: boolean;
+}
+
+interface ProductRow {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  old_price: number | null;
+  weight: string | null;
+  emoji: string | null;
+  image_url: string | null;
+  badge: string | null;
+  popular: number | null;
+  description: string | null;
+  is_available?: boolean;
+}
+
+interface AuthenticatedRequest extends Request {
+  adminUser?: User;
+  userSupabase?: SupabaseClient;
+  accessToken?: string;
+}
+
+const DEFAULT_FALLBACK_CATEGORIES = [
+  { dbId: 1, id: 'first_courses', name: 'Первые блюда', icon: '🍲', sortOrder: 1, isVisible: true },
+  { dbId: 2, id: 'second_courses', name: 'Вторые блюда', icon: '🍛', sortOrder: 2, isVisible: true },
+  { dbId: 3, id: 'mangal_all', name: 'Мангал', icon: '🔥', sortOrder: 3, isVisible: true },
+  { dbId: 4, id: 'salads', name: 'Салаты', icon: '🥗', sortOrder: 4, isVisible: true },
+  { dbId: 5, id: 'sauces', name: 'Соусы', icon: '🍅', sortOrder: 5, isVisible: true },
+  { dbId: 6, id: 'drinks', name: 'Напитки', icon: '🥤', sortOrder: 6, isVisible: true },
+];
+
+const DEFAULT_FALLBACK_PRODUCTS = [
+  {
+    id: 1,
+    name: 'Шашлык из свиной шейки',
+    category: 'shashlik',
+    price: 590,
+    oldPrice: 690,
+    weight: '250 г',
+    emoji: '🥩',
+    image: null,
+    badge: 'Хит продаж',
+    popular: 100,
+    desc: 'Отборная фермерская свиная шейка, маринованная в луковом соке с чёрным перцем и кориандром. Жарим на берёзовых углях до золотистой корочки.',
+  },
+  {
+    id: 2,
+    name: 'Шашлык из куриного бедра',
+    category: 'shashlik',
+    price: 460,
+    oldPrice: null,
+    weight: '250 г',
+    emoji: '🍗',
+    image: null,
+    badge: 'Сочный',
+    popular: 92,
+    desc: 'Нежное филе куриного бедра без кости в фирменном маринаде с паприкой, чесноком и пряными травами.',
+  },
+  {
+    id: 3,
+    name: 'Каре ягнёнка на углях',
+    category: 'shashlik',
+    price: 980,
+    oldPrice: 1150,
+    weight: '250 г',
+    emoji: '🍖',
+    image: null,
+    badge: 'Выбор шефа',
+    popular: 88,
+    desc: 'Молодой дагестанский ягнёнок на косточке с розмарином, тимьяном и морской солью.',
+  },
+  {
+    id: 4,
+    name: 'Люля-кебаб из баранины',
+    category: 'lula',
+    price: 540,
+    oldPrice: null,
+    weight: '220 г',
+    emoji: '🍢',
+    image: null,
+    badge: 'На углях',
+    popular: 95,
+    desc: 'Рубленая мякоть баранины с курдюком, кинзой, зирой и репчатым луком. Подаётся с зеленью.',
+  },
+  {
+    id: 5,
+    name: 'Люля-кебаб куриный с сыром',
+    category: 'lula',
+    price: 490,
+    oldPrice: 560,
+    weight: '220 г',
+    emoji: '🧀',
+    image: null,
+    badge: '-12%',
+    popular: 89,
+    desc: 'Нежный рубленый кебаб из куриного филе с тягучим сыром сулугуни внутри.',
+  },
+  {
+    id: 6,
+    name: 'Овощи на мангале Ассорти',
+    category: 'grill_veg',
+    price: 390,
+    oldPrice: null,
+    weight: '300 г',
+    emoji: '🫑',
+    image: null,
+    badge: 'С дымком',
+    popular: 84,
+    desc: 'Баклажаны, цукини, сладкий болгарский перец и спелые томаты, запечённые на открытом огне с чесночным маслом.',
+  },
+  {
+    id: 7,
+    name: 'Шампиньоны на углях',
+    category: 'grill_veg',
+    price: 340,
+    oldPrice: null,
+    weight: '200 г',
+    emoji: '🍄',
+    image: null,
+    badge: null,
+    popular: 80,
+    desc: 'Крупные шляпки шампиньонов, маринованные в сметанно-чесночном соусе с укропом.',
+  },
+  {
+    id: 8,
+    name: 'Салат Цезарь с курицей гриль',
+    category: 'salads',
+    price: 470,
+    oldPrice: 540,
+    weight: '240 г',
+    emoji: '🥗',
+    image: null,
+    badge: 'Свежий',
+    popular: 91,
+    desc: 'Хрустящий салат айсберг, куриное филе с мангала, томаты черри, пармезан, пшеничные гренки и фирменный соус.',
+  },
+  {
+    id: 9,
+    name: 'Грузинский салат с грецким орехом',
+    category: 'salads',
+    price: 420,
+    oldPrice: null,
+    weight: '230 г',
+    emoji: '🥒',
+    image: null,
+    badge: 'К мясу',
+    popular: 87,
+    desc: 'Спелые бакинские томаты, хрустящие огурцы, красный лук, кинза, базилик и заправка из толчёного грецкого ореха.',
+  },
+  {
+    id: 10,
+    name: 'Тёплый салат с баклажанами',
+    category: 'salads',
+    price: 490,
+    oldPrice: null,
+    weight: '250 г',
+    emoji: '🍆',
+    image: null,
+    badge: 'Хит',
+    popular: 93,
+    desc: 'Хрустящие баклажаны, розовые томаты, творожный сыр, кинза и кисло-сладкий соус чили.',
+  },
+  {
+    id: 11,
+    name: 'Фирменный соус Сацебели',
+    category: 'sauces',
+    price: 110,
+    oldPrice: null,
+    weight: '60 г',
+    emoji: '🍅',
+    image: null,
+    badge: null,
+    popular: 97,
+    desc: 'Домашний томатный соус с кинзой, чесноком, хмели-сунели и лёгкой остринкой.',
+  },
+  {
+    id: 12,
+    name: 'Белый чесночный соус с зеленью',
+    category: 'sauces',
+    price: 110,
+    oldPrice: null,
+    weight: '60 г',
+    emoji: '🧄',
+    image: null,
+    badge: null,
+    popular: 90,
+    desc: 'Нежный соус на основе мацони и сметаны со свежим укропом и чесноком.',
+  },
+  {
+    id: 13,
+    name: 'Тонкий армянский лаваш',
+    category: 'sauces',
+    price: 90,
+    oldPrice: null,
+    weight: '120 г',
+    emoji: '🫓',
+    image: null,
+    badge: null,
+    popular: 86,
+    desc: 'Свежий мягкий лаваш из тандыра — идеально, чтобы завернуть горячий шашлык.',
+  },
+  {
+    id: 14,
+    name: 'Домашний морс из клюквы и брусники',
+    category: 'drinks',
+    price: 190,
+    oldPrice: null,
+    weight: '0.5 л',
+    emoji: '🥤',
+    image: null,
+    badge: 'Освежает',
+    popular: 85,
+    desc: 'Варим сами из северных ягод с минимальным добавлением сахара.',
+  },
+  {
+    id: 15,
+    name: 'Сербская плескавица',
+    category: 'shashlik',
+    price: 560,
+    oldPrice: null,
+    weight: '260 г',
+    emoji: '🍖',
+    image: null,
+    badge: 'На углях',
+    popular: 91,
+    desc: 'Сочная рубленая котлета из отборной свинины и говядины с паприкой, луком и сыром, обжаренная на берёзовых углях.',
+  },
+  {
+    id: 16,
+    name: 'Куриный кебаб',
+    category: 'lula',
+    price: 450,
+    oldPrice: null,
+    weight: '220 г',
+    emoji: '🍢',
+    image: null,
+    badge: 'Нежный',
+    popular: 90,
+    desc: 'Ароматный рубленый кебаб из куриного филе бедра и грудки со свежей зеленью, чесноком и пряными специями.',
+  },
+  {
+    id: 17,
+    name: 'Кебаб св/гов',
+    category: 'lula',
+    price: 530,
+    oldPrice: null,
+    weight: '220 г',
+    emoji: '🍢',
+    image: null,
+    badge: 'Хит мангала',
+    popular: 94,
+    desc: 'Классический люля-кебаб из рубленой свинины и мраморной говядины с репчатым луком, кинзой и чёрным перцем.',
+  },
+  {
+    id: 18,
+    name: 'Куриный шашлык',
+    category: 'shashlik',
+    price: 440,
+    oldPrice: null,
+    weight: '250 г',
+    emoji: '🍗',
+    image: null,
+    badge: null,
+    popular: 89,
+    desc: 'Сочные кусочки куриного филе, замаринованные в специях и травах, обжаренные на открытом огне до румяной корочки.',
+  },
+  {
+    id: 19,
+    name: 'Бифштекс',
+    category: 'shashlik',
+    price: 640,
+    oldPrice: null,
+    weight: '250 г',
+    emoji: '🥩',
+    image: null,
+    badge: 'Выбор шефа',
+    popular: 92,
+    desc: 'Рубленый бифштекс из отборной говядины с дымком мангала, подаётся сочным с пряным маслом и зеленью.',
+  },
+  {
+    id: 20,
+    name: 'Борщ домашний с говядиной',
+    category: 'first_courses',
+    price: 390,
+    oldPrice: null,
+    weight: '350 мл',
+    emoji: '🍲',
+    image: null,
+    badge: 'Горячий',
+    popular: 93,
+    desc: 'Наваристый борщ на говяжьем бульоне со свежей зеленью, чесночными пампушками и сметаной.',
+  },
+  {
+    id: 21,
+    name: 'Суп Харчо по-грузински',
+    category: 'first_courses',
+    price: 420,
+    oldPrice: null,
+    weight: '350 мл',
+    emoji: '🥣',
+    image: null,
+    badge: 'С остринкой',
+    popular: 91,
+    desc: 'Ароматный острый суп с говядиной, рисом, грецким орехом, ткемали, кинзой и хмели-сунели.',
+  },
+  {
+    id: 22,
+    name: 'Солянка мясная сборная',
+    category: 'first_courses',
+    price: 430,
+    oldPrice: 490,
+    weight: '350 мл',
+    emoji: '🍲',
+    image: null,
+    badge: 'Хит',
+    popular: 89,
+    desc: 'Густая солянка с копчёностями, отварной говядиной, маслинами, каперсами, лимоном и сметаной.',
+  },
+  {
+    id: 23,
+    name: 'Плов узбекский с бараниной',
+    category: 'second_courses',
+    price: 540,
+    oldPrice: null,
+    weight: '320 г',
+    emoji: '🍛',
+    image: null,
+    badge: 'Из казана',
+    popular: 96,
+    desc: 'Рассыпчатый плов из риса лазер с нежной бараниной, жёлтой морковью, нутом, барбарисом и зирой.',
+  },
+  {
+    id: 24,
+    name: 'Долма в виноградных листьях',
+    category: 'second_courses',
+    price: 490,
+    oldPrice: null,
+    weight: '260 г',
+    emoji: '🫔',
+    image: null,
+    badge: 'По-домашнему',
+    popular: 90,
+    desc: 'Молодые виноградные листья с сочной начинкой из говядины, свинины и пряных трав. Подаётся с мацони.',
+  },
+  {
+    id: 25,
+    name: 'Жаркое по-домашнему с телятиной',
+    category: 'second_courses',
+    price: 560,
+    oldPrice: 630,
+    weight: '300 г',
+    emoji: '🥘',
+    image: null,
+    badge: 'Сытно',
+    popular: 88,
+    desc: 'Томлёная телятина с молодым картофелем, шампиньонами, болгарским перцем и зеленью.',
+  },
+];
+
+function mapCategoryRow(row: CategoryRow) {
+  return {
+    dbId: row.id,
+    id: row.slug,
+    name: row.name,
+    icon: row.icon || '🍽️',
+    sortOrder: row.sort_order ?? 0,
+    isVisible: row.is_visible !== false,
+  };
+}
+
+function mapProductRow(row: ProductRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    price: row.price,
+    oldPrice: row.old_price,
+    weight: row.weight || '',
+    emoji: row.emoji || '🔥',
+    image: row.image_url || null,
+    badge: row.badge || null,
+    popular: row.popular ?? 90,
+    desc: row.description || '',
+  };
+}
+
+function slugifyCategory(input: string): string {
+  const cyrillicMap: Record<string, string> = {
+    а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z',
+    и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+    с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
+    ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+  };
+  const transliterated = input
+    .toLowerCase()
+    .split('')
+    .map((ch) => (ch in cyrillicMap ? cyrillicMap[ch] : ch))
+    .join('')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+  return transliterated || `cat_${Date.now()}`;
+}
+
+function extractStoragePathFromPublicUrl(url: string | null | undefined): string | null {
+  if (!url || !SUPABASE_URL) return null;
+  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+}
+
+async function verifyOwnerPermission(
+  user: User,
+  userClient: SupabaseClient
+): Promise<boolean> {
+  const userEmail = (user.email || '').trim().toLowerCase();
+
+  if (user.app_metadata && user.app_metadata.role === 'admin') {
+    return true;
+  }
+
+  const emailInEnv = Boolean(userEmail && ADMIN_EMAILS.includes(userEmail));
+
+  if (serviceSupabase) {
+    const { data: adminRow } = await serviceSupabase
+      .from('admin_users')
+      .select('id, user_id')
+      .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
+      .limit(1)
+      .maybeSingle();
+
+    if (adminRow) {
+      if (!adminRow.user_id) {
+        await serviceSupabase
+          .from('admin_users')
+          .update({ user_id: user.id })
+          .eq('id', adminRow.id);
+      }
+      return true;
+    }
+
+    if (emailInEnv) {
+      await serviceSupabase
+        .from('admin_users')
+        .upsert({ user_id: user.id, email: userEmail }, { onConflict: 'email' });
+      return true;
+    }
+    return false;
+  }
+
+  if (emailInEnv) {
+    return true;
+  }
+
+  const { data: selfAdminRow } = await userClient
+    .from('admin_users')
+    .select('id')
+    .or(`user_id.eq.${user.id},email.ilike.${userEmail}`)
+    .limit(1)
+    .maybeSingle();
+
+  return Boolean(selfAdminRow);
+}
+
+async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (!isSupabaseConfigured || !publicSupabase) {
+    res.status(503).json({
+      error: 'Supabase не настроен на сервере. Добавьте SUPABASE_URL и SUPABASE_ANON_KEY.',
+    });
+    return;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Требуется авторизация владельца' });
+    return;
+  }
+
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) {
+    res.status(401).json({ error: 'Отсутствует токен доступа' });
+    return;
+  }
+
+  try {
+    const { data, error } = await publicSupabase.auth.getUser(token);
+    if (error || !data.user) {
+      res.status(401).json({ error: 'Сессия недействительна или истекла' });
+      return;
+    }
+
+    const userClient = createUserSupabase(token);
+    const isOwner = await verifyOwnerPermission(data.user, userClient);
+    if (!isOwner) {
+      res.status(403).json({ error: 'Доступ запрещён: недостаточно прав владельца' });
+      return;
+    }
+
+    req.adminUser = data.user;
+    req.userSupabase = userClient;
+    req.accessToken = token;
+    next();
+  } catch (err) {
+    console.error('Auth verification error:', err);
+    res.status(401).json({ error: 'Ошибка проверки авторизации' });
+  }
+}
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Разрешены только изображения JPG, PNG, WEBP или GIF'));
+    }
+  },
+});
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+
+  app.get('/api/public-config', (_req, res) => {
+    res.json({
+      configured: isSupabaseConfigured,
+      supabaseUrl: SUPABASE_URL,
+      supabaseAnonKey: SUPABASE_ANON_KEY,
+    });
+  });
+
+  app.get('/api/menu', async (_req, res) => {
+    if (!isSupabaseConfigured || !publicSupabase) {
+      res.json({
+        configured: false,
+        categories: DEFAULT_FALLBACK_CATEGORIES,
+        products: DEFAULT_FALLBACK_PRODUCTS,
+      });
+      return;
+    }
+
+    try {
+      const [catResult, prodResult] = await Promise.all([
+        publicSupabase
+          .from('categories')
+          .select('id, slug, name, icon, sort_order, is_visible')
+          .eq('is_visible', true)
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true }),
+        publicSupabase
+          .from('products')
+          .select(
+            'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
+          )
+          .order('popular', { ascending: false })
+          .order('id', { ascending: false }),
+      ]);
+
+      if (catResult.error || prodResult.error) {
+        console.error('Supabase menu fetch error:', catResult.error || prodResult.error);
+        res.status(500).json({
+          error: 'Не удалось загрузить меню из базы данных',
+        });
+        return;
+      }
+
+      res.json({
+        configured: true,
+        categories: (catResult.data || []).map(mapCategoryRow),
+        products: (prodResult.data || []).map(mapProductRow),
+      });
+    } catch (err) {
+      console.error('Menu API error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при загрузке меню' });
+    }
+  });
+
+  app.post('/api/orders', async (req, res) => {
+    const body = req.body as {
+      items?: Array<{ id: number; qty: number }>;
+      promoCode?: string;
+    };
+
+    const items = Array.isArray(body?.items) ? body.items : [];
+    if (items.length === 0) {
+      res.status(400).json({ error: 'Корзина пуста' });
+      return;
+    }
+
+    const orderNumber = Math.floor(1000 + Math.random() * 9000);
+    const promo = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+    const promoValid = promo === 'MANGAL20';
+
+    if (!isSupabaseConfigured || !publicSupabase) {
+      res.json({ orderNumber });
+      return;
+    }
+
+    try {
+      const productIds = items.map((i) => Number(i.id)).filter((id) => Number.isFinite(id));
+      const { data: dbProducts, error: prodError } = await publicSupabase
+        .from('products')
+        .select('id, name, price')
+        .in('id', productIds);
+
+      if (prodError) {
+        console.error('Order lookup error:', prodError);
+        res.json({ orderNumber });
+        return;
+      }
+
+      const priceMap = new Map<number, { name: string; price: number }>();
+      for (const row of dbProducts || []) {
+        priceMap.set(row.id, { name: row.name, price: row.price });
+      }
+
+      let subtotal = 0;
+      const normalizedItems: Array<{ id: number; name: string; price: number; qty: number }> = [];
+      for (const entry of items) {
+        const qty = Math.max(1, Math.min(99, Math.floor(Number(entry.qty) || 0)));
+        const info = priceMap.get(Number(entry.id));
+        if (info && qty > 0) {
+          subtotal += info.price * qty;
+          normalizedItems.push({
+            id: Number(entry.id),
+            name: info.name,
+            price: info.price,
+            qty,
+          });
+        }
+      }
+
+      if (normalizedItems.length === 0) {
+        res.status(400).json({ error: 'Выбранные блюда не найдены в меню' });
+        return;
+      }
+
+      const discount = promoValid ? Math.round(subtotal * 0.2) : 0;
+      const finalTotal = Math.max(0, subtotal - discount);
+
+      await publicSupabase.from('orders').insert({
+        order_number: orderNumber,
+        items: normalizedItems,
+        subtotal,
+        discount,
+        final_total: finalTotal,
+        promo_code: promoValid ? promo : null,
+        has_gift: subtotal >= 1500,
+      });
+
+      res.json({ orderNumber });
+    } catch (err) {
+      console.error('Order creation error:', err);
+      res.json({ orderNumber });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    if (!isSupabaseConfigured || !publicSupabase) {
+      res.status(503).json({
+        error: 'Supabase не настроен. Укажите SUPABASE_URL и SUPABASE_ANON_KEY.',
+      });
+      return;
+    }
+
+    const { email, password } = (req.body || {}) as {
+      email?: string;
+      password?: string;
+    };
+
+    const trimmedEmail = (email || '').trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      res.status(400).json({ error: 'Введите email и пароль' });
+      return;
+    }
+
+    try {
+      const { data, error } = await publicSupabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (error || !data.session || !data.user) {
+        res.status(401).json({ error: 'Неверный email или пароль' });
+        return;
+      }
+
+      const userClient = createUserSupabase(data.session.access_token);
+      const isOwner = await verifyOwnerPermission(data.user, userClient);
+      if (!isOwner) {
+        res.status(403).json({
+          error: 'У этого аккаунта нет прав владельца сайта',
+        });
+        return;
+      }
+
+      res.json({
+        accessToken: data.session.access_token,
+        refreshToken: data.session.refresh_token,
+        expiresAt: data.session.expires_at,
+        user: {
+          id: data.user.id,
+          email: data.user.email || trimmedEmail,
+        },
+      });
+    } catch (err) {
+      console.error('Login error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при входе' });
+    }
+  });
+
+  app.post('/api/auth/refresh', async (req, res) => {
+    if (!isSupabaseConfigured || !publicSupabase) {
+      res.status(503).json({ error: 'Supabase не настроен' });
+      return;
+    }
+
+    const { refreshToken } = (req.body || {}) as { refreshToken?: string };
+    if (!refreshToken) {
+      res.status(400).json({ error: 'Отсутствует refreshToken' });
+      return;
+    }
+
+    try {
+      const { data, error } = await publicSupabase.auth.refreshSession({
+        refresh_token: refreshToken,
+      });
+
+      if (error || !data.session || !data.user) {
+        res.status(401).json({ error: 'Сессия истекла, войдите заново' });
+        return;
+      }
+
+      const userClient = createUserSupabase(data.session.access_token);
+      const isOwner = await verifyOwnerPermission(data.user, userClient);
+      if (!isOwner) {
+        res.status(403).json({ error: 'Нет прав владельца' });
+        return;
+      }
+
+      res.json({
+        accessToken: data.session.access_token,
+        refreshToken: data.session.refresh_token,
+        expiresAt: data.session.expires_at,
+        user: {
+          id: data.user.id,
+          email: data.user.email || '',
+        },
+      });
+    } catch (err) {
+      console.error('Refresh error:', err);
+      res.status(401).json({ error: 'Не удалось обновить сессию' });
+    }
+  });
+
+  app.get('/api/admin/me', requireAdmin, (req: AuthenticatedRequest, res) => {
+    res.json({
+      authorized: true,
+      user: {
+        id: req.adminUser?.id || '',
+        email: req.adminUser?.email || '',
+      },
+    });
+  });
+
+  app.get('/api/admin/menu', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const client = req.userSupabase!;
+      const [catResult, prodResult] = await Promise.all([
+        client
+          .from('categories')
+          .select('id, slug, name, icon, sort_order, is_visible')
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true }),
+        client
+          .from('products')
+          .select(
+            'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+          )
+          .order('popular', { ascending: false })
+          .order('id', { ascending: false }),
+      ]);
+
+      if (catResult.error || prodResult.error) {
+        res.status(500).json({ error: 'Не удалось загрузить данные админ-панели' });
+        return;
+      }
+
+      res.json({
+        categories: (catResult.data || []).map(mapCategoryRow),
+        products: (prodResult.data || []).map(mapProductRow),
+      });
+    } catch (err) {
+      console.error('Admin menu error:', err);
+      res.status(500).json({ error: 'Ошибка сервера' });
+    }
+  });
+
+  app.post('/api/admin/upload', requireAdmin, (req: AuthenticatedRequest, res) => {
+    upload.single('file')(req, res, async (uploadErr) => {
+      if (uploadErr) {
+        res.status(400).json({
+          error: uploadErr instanceof Error ? uploadErr.message : 'Ошибка загрузки файла',
+        });
+        return;
+      }
+
+      if (!req.file) {
+        res.status(400).json({ error: 'Файл изображения не выбран' });
+        return;
+      }
+
+      try {
+        const extMap: Record<string, string> = {
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+          'image/gif': 'gif',
+        };
+        const ext = extMap[req.file.mimetype] || 'jpg';
+        const objectPath = `dishes/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+
+        const client = req.userSupabase!;
+        const { error } = await client.storage
+          .from(STORAGE_BUCKET)
+          .upload(objectPath, req.file.buffer, {
+            contentType: req.file.mimetype,
+            cacheControl: '3600',
+            upsert: false,
+          });
+
+        if (error) {
+          console.error('Supabase Storage upload error:', error);
+          res.status(403).json({
+            error: `Ошибка загрузки в Supabase Storage: ${error.message}`,
+          });
+          return;
+        }
+
+        const { data: urlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(objectPath);
+        res.json({
+          url: urlData.publicUrl,
+          path: objectPath,
+        });
+      } catch (err) {
+        console.error('Upload handler error:', err);
+        res.status(500).json({ error: 'Не удалось загрузить фотографию' });
+      }
+    });
+  });
+
+  app.post('/api/admin/products', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const body = (req.body || {}) as {
+      name?: string;
+      category?: string;
+      price?: number;
+      oldPrice?: number | null;
+      weight?: string;
+      emoji?: string;
+      image?: string | null;
+      badge?: string | null;
+      desc?: string;
+      popular?: number;
+    };
+
+    const name = (body.name || '').trim();
+    const category = (body.category || '').trim();
+    const price = Math.round(Number(body.price));
+    const oldPriceRaw = body.oldPrice ? Math.round(Number(body.oldPrice)) : null;
+    const oldPrice = oldPriceRaw && oldPriceRaw > price ? oldPriceRaw : null;
+
+    if (!name || !category || !Number.isFinite(price) || price <= 0) {
+      res.status(400).json({ error: 'Укажите корректное название, категорию и цену блюда' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+      const { data, error } = await client
+        .from('products')
+        .insert({
+          name,
+          category,
+          price,
+          old_price: oldPrice,
+          weight: (body.weight || '').trim(),
+          emoji: (body.emoji || '').trim() || '🔥',
+          image_url: body.image ? String(body.image).trim() : null,
+          badge: body.badge ? String(body.badge).trim() : null,
+          description: (body.desc || '').trim(),
+          popular: Number.isFinite(Number(body.popular)) ? Number(body.popular) : 95,
+        })
+        .select(
+          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+        )
+        .single();
+
+      if (error || !data) {
+        console.error('Insert product error:', error);
+        res.status(403).json({
+          error: error?.message || 'Не удалось создать блюдо (проверьте RLS-политики)',
+        });
+        return;
+      }
+
+      res.status(201).json({ product: mapProductRow(data) });
+    } catch (err) {
+      console.error('Create product error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при создании блюда' });
+    }
+  });
+
+  app.put('/api/admin/products/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const productId = Number(req.params.id);
+    if (!Number.isFinite(productId) || productId <= 0) {
+      res.status(400).json({ error: 'Некорректный ID блюда' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      name?: string;
+      category?: string;
+      price?: number;
+      oldPrice?: number | null;
+      weight?: string;
+      emoji?: string;
+      image?: string | null;
+      badge?: string | null;
+      desc?: string;
+      popular?: number;
+    };
+
+    const name = (body.name || '').trim();
+    const category = (body.category || '').trim();
+    const price = Math.round(Number(body.price));
+    const oldPriceRaw = body.oldPrice ? Math.round(Number(body.oldPrice)) : null;
+    const oldPrice = oldPriceRaw && oldPriceRaw > price ? oldPriceRaw : null;
+
+    if (!name || !category || !Number.isFinite(price) || price <= 0) {
+      res.status(400).json({ error: 'Укажите корректное название, категорию и цену блюда' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+
+      const { data: existing } = await client
+        .from('products')
+        .select('image_url')
+        .eq('id', productId)
+        .maybeSingle();
+
+      const nextImageUrl = body.image ? String(body.image).trim() : null;
+
+      const { data, error } = await client
+        .from('products')
+        .update({
+          name,
+          category,
+          price,
+          old_price: oldPrice,
+          weight: (body.weight || '').trim(),
+          emoji: (body.emoji || '').trim() || '🔥',
+          image_url: nextImageUrl,
+          badge: body.badge ? String(body.badge).trim() : null,
+          description: (body.desc || '').trim(),
+          popular: Number.isFinite(Number(body.popular)) ? Number(body.popular) : 95,
+        })
+        .eq('id', productId)
+        .select(
+          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+        )
+        .single();
+
+      if (error || !data) {
+        console.error('Update product error:', error);
+        res.status(403).json({
+          error: error?.message || 'Не удалось обновить блюдо',
+        });
+        return;
+      }
+
+      if (existing?.image_url && existing.image_url !== nextImageUrl) {
+        const oldStoragePath = extractStoragePathFromPublicUrl(existing.image_url);
+        if (oldStoragePath) {
+          await client.storage.from(STORAGE_BUCKET).remove([oldStoragePath]);
+        }
+      }
+
+      res.json({ product: mapProductRow(data) });
+    } catch (err) {
+      console.error('Update product handler error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при обновлении блюда' });
+    }
+  });
+
+  app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const productId = Number(req.params.id);
+    if (!Number.isFinite(productId) || productId <= 0) {
+      res.status(400).json({ error: 'Некорректный ID блюда' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+      const { data: existing } = await client
+        .from('products')
+        .select('image_url')
+        .eq('id', productId)
+        .maybeSingle();
+
+      const { error } = await client.from('products').delete().eq('id', productId);
+      if (error) {
+        console.error('Delete product error:', error);
+        res.status(403).json({ error: error.message || 'Не удалось удалить блюдо' });
+        return;
+      }
+
+      if (existing?.image_url) {
+        const storagePath = extractStoragePathFromPublicUrl(existing.image_url);
+        if (storagePath) {
+          await client.storage.from(STORAGE_BUCKET).remove([storagePath]);
+        }
+      }
+
+      res.json({ deletedId: productId });
+    } catch (err) {
+      console.error('Delete product handler error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при удалении блюда' });
+    }
+  });
+
+  app.post('/api/admin/categories', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const body = (req.body || {}) as {
+      name?: string;
+      icon?: string;
+      slug?: string;
+      sortOrder?: number;
+      isVisible?: boolean;
+    };
+
+    const name = (body.name || '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Укажите название категории' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+      const baseSlug = body.slug ? slugifyCategory(body.slug) : slugifyCategory(name);
+
+      const { data: existingSlugs } = await client
+        .from('categories')
+        .select('slug, sort_order');
+
+      const usedSlugs = new Set((existingSlugs || []).map((c) => c.slug));
+      let finalSlug = baseSlug;
+      let counter = 2;
+      while (usedSlugs.has(finalSlug) || finalSlug === 'all') {
+        finalSlug = `${baseSlug}_${counter}`;
+        counter += 1;
+      }
+
+      const maxOrder = (existingSlugs || []).reduce(
+        (max, c) => Math.max(max, Number(c.sort_order) || 0),
+        0
+      );
+
+      const { data, error } = await client
+        .from('categories')
+        .insert({
+          slug: finalSlug,
+          name,
+          icon: (body.icon || '').trim() || '🍽️',
+          sort_order:
+            body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))
+              ? Number(body.sortOrder)
+              : maxOrder + 1,
+          is_visible: body.isVisible !== false,
+        })
+        .select('id, slug, name, icon, sort_order, is_visible')
+        .single();
+
+      if (error || !data) {
+        console.error('Insert category error:', error);
+        res.status(403).json({ error: error?.message || 'Не удалось создать категорию' });
+        return;
+      }
+
+      res.status(201).json({ category: mapCategoryRow(data) });
+    } catch (err) {
+      console.error('Create category error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при создании категории' });
+    }
+  });
+
+  app.put('/api/admin/categories/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const categoryDbId = Number(req.params.id);
+    if (!Number.isFinite(categoryDbId) || categoryDbId <= 0) {
+      res.status(400).json({ error: 'Некорректный ID категории' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      name?: string;
+      icon?: string;
+      sortOrder?: number;
+      isVisible?: boolean;
+    };
+
+    const name = (body.name || '').trim();
+    if (!name) {
+      res.status(400).json({ error: 'Название категории не может быть пустым' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+      const updatePayload: Record<string, unknown> = {
+        name,
+        icon: (body.icon || '').trim() || '🍽️',
+      };
+      if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        updatePayload.sort_order = Number(body.sortOrder);
+      }
+      if (body.isVisible !== undefined) {
+        updatePayload.is_visible = Boolean(body.isVisible);
+      }
+
+      const { data, error } = await client
+        .from('categories')
+        .update(updatePayload)
+        .eq('id', categoryDbId)
+        .select('id, slug, name, icon, sort_order, is_visible')
+        .single();
+
+      if (error || !data) {
+        console.error('Update category error:', error);
+        res.status(403).json({ error: error?.message || 'Не удалось обновить категорию' });
+        return;
+      }
+
+      res.json({ category: mapCategoryRow(data) });
+    } catch (err) {
+      console.error('Update category handler error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при обновлении категории' });
+    }
+  });
+
+  app.delete('/api/admin/categories/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    const categoryDbId = Number(req.params.id);
+    if (!Number.isFinite(categoryDbId) || categoryDbId <= 0) {
+      res.status(400).json({ error: 'Некорректный ID категории' });
+      return;
+    }
+
+    try {
+      const client = req.userSupabase!;
+      const { data: catRow, error: catLookupError } = await client
+        .from('categories')
+        .select('id, slug, name')
+        .eq('id', categoryDbId)
+        .maybeSingle();
+
+      if (catLookupError || !catRow) {
+        res.status(404).json({ error: 'Категория не найдена' });
+        return;
+      }
+
+      const matchedCategories =
+        catRow.slug === 'mangal_all'
+          ? ['mangal_all', 'shashlik', 'lula', 'grill_veg']
+          : [catRow.slug];
+
+      const { count } = await client
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .in('category', matchedCategories);
+
+      if (count && count > 0) {
+        res.status(400).json({
+          error: `В категории «${catRow.name}» есть блюда (${count} шт.). Сначала перенесите или удалите их.`,
+        });
+        return;
+      }
+
+      const { error } = await client.from('categories').delete().eq('id', categoryDbId);
+      if (error) {
+        console.error('Delete category error:', error);
+        res.status(403).json({ error: error.message || 'Не удалось удалить категорию' });
+        return;
+      }
+
+      res.json({ deletedId: categoryDbId });
+    } catch (err) {
+      console.error('Delete category handler error:', err);
+      res.status(500).json({ error: 'Ошибка сервера при удалении категории' });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET' || req.originalUrl.startsWith('/api/')) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const template = fs.readFileSync(indexPath, 'utf-8');
+        const html = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.originalUrl.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
