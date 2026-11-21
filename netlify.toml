@@ -15,3 +15,9 @@
   from = "/api/*"
   status = 200
   to = "/.netlify/functions/api/:splat"
+
+# Let the React app handle frontend routes such as /admin.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
