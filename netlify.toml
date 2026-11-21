@@ -7,7 +7,9 @@
 
 [functions]
   directory = "netlify/functions"
-  external_node_modules = ["express"]
+  # Vite is only used for local development; Netlify Functions run with NETLIFY=true.
+  # Keep it external so esbuild does not bundle Vite's optional devtools imports.
+  external_node_modules = ["express", "vite"]
   node_bundler = "esbuild"
 
 [[redirects]]
