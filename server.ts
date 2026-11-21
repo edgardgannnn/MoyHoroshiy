@@ -1291,7 +1291,9 @@ export async function createApp() {
     // Netlify serves the frontend from the published dist directory.
     // This function only handles /api requests.
   } else if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
+    // Keep Vite out of the Netlify Function bundle; load it only at runtime in local development.
+    const vitePackage = 'vite';
+    const { createServer: createViteServer } = await import(vitePackage);
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
