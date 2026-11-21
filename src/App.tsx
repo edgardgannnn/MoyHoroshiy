@@ -34,11 +34,6 @@ import {
   YandexReviewsModal,
 } from './components/Modals';
 import {
-  CATEGORIES as DEFAULT_CATEGORIES,
-  CATEGORY_TITLES,
-  DEFAULT_PRODUCTS,
-} from './data/menu';
-import {
   type AuthSession,
   getBrowserSupabase,
   getPublicConfig,
@@ -79,29 +74,17 @@ function loadSessionEstimate(): Record<number, number> {
   return {};
 }
 
-const DEFAULT_STORE_CATEGORIES: CategoryItem[] = DEFAULT_CATEGORIES.filter(
-  (c) => c.id !== 'all'
-).map((c, idx) => ({
-  id: c.id,
-  name: c.name,
-  icon: c.icon,
-  sortOrder: idx + 1,
-  isVisible: true,
-}));
-
 export default function App() {
   const [routeMode, setRouteMode] = useState<'storefront' | 'admin'>(() =>
     isAdminLocation() ? 'admin' : 'storefront'
   );
-  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadSavedSession());
   const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(loadSavedSession()));
 
-  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
-  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_STORE_CATEGORIES);
-  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>(
-    DEFAULT_STORE_CATEGORIES
-  );
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
 
   const [estimateMap, setEstimateMap] = useState<Record<number, number>>(loadSessionEstimate);
   const [persons, setPersons] = useState<number>(1);
@@ -182,7 +165,7 @@ export default function App() {
       if (typeof data.configured === 'boolean') {
         setSupabaseConfigured(data.configured);
       }
-      if (Array.isArray(data.categories) && data.categories.length > 0) {
+      if (Array.isArray(data.categories)) {
         setCategories(data.categories);
       }
       if (Array.isArray(data.products)) {
@@ -653,7 +636,7 @@ export default function App() {
   );
 
   const dynamicCategoryTitles: Record<string, string> = useMemo(() => {
-    const map: Record<string, string> = { ...CATEGORY_TITLES };
+    const map: Record<string, string> = { all: 'Всё меню' };
     for (const c of categories) {
       map[c.id] = c.name;
     }
