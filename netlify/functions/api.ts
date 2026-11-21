@@ -1,6 +1,10 @@
 import serverless from 'serverless-http';
 import { createApp } from '../../server.js';
 
-const app = await createApp();
+let appPromise: ReturnType<typeof createApp> | undefined;
 
-export const handler = serverless(app);
+export const handler = async (event: any, context: any) => {
+  appPromise ??= createApp();
+  const app = await appPromise;
+  return serverless(app)(event, context);
+};
