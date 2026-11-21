@@ -2,13 +2,11 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname = process.cwd();
 
 const PORT = Number(process.env.PORT || 3000);
 const STORAGE_BUCKET = 'menu-images';
@@ -1289,7 +1287,10 @@ export async function createApp() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NETLIFY) {
+    // Netlify serves the frontend from the published dist directory.
+    // This function only handles /api requests.
+  } else if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
