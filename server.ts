@@ -759,6 +759,11 @@ export async function createApp() {
       });
 
       if (error || !data.session || !data.user) {
+        console.error('Supabase sign-in failed:', {
+          message: error?.message || 'No session returned',
+          status: error?.status || null,
+          code: error?.code || null,
+        });
         res.status(401).json({ error: 'Неверный email или пароль' });
         return;
       }
