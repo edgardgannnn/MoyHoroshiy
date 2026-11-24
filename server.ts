@@ -344,6 +344,13 @@ export async function createApp() {
   });
 
   app.get('/api/menu', async (_req, res) => {
+    // Menu data changes frequently; never let browsers or CDNs serve an old menu.
+    res.set({
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0',
+      Pragma: 'no-cache',
+      Expires: '0',
+      Surrogate-Control: 'no-store',
+    });
     if (!isSupabaseConfigured || !publicSupabase) {
       res.json({
         configured: false,
