@@ -155,7 +155,7 @@ export default function App() {
 
   const fetchPublicMenu = useCallback(async () => {
     try {
-      const res = await fetch('/api/menu');
+      const res = await fetch('/api/menu', { cache: 'no-store' });
       if (!res.ok) return;
       const data = (await res.json()) as {
         configured?: boolean;
@@ -223,7 +223,7 @@ export default function App() {
   const fetchAdminMenu = useCallback(async () => {
     if (!authSession) return;
     try {
-      const res = await adminFetch('/api/admin/menu');
+      const res = await adminFetch('/api/admin/menu', { cache: 'no-store' });
       if (!res.ok) return;
       const data = (await res.json()) as {
         categories?: CategoryItem[];
