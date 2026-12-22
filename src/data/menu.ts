@@ -311,6 +311,7 @@ export const CATEGORIES: CategoryItem[] = [
   { id: 'second_courses', name: 'Вторые блюда', icon: '🍛' },
   { id: 'mangal_all', name: 'Мангал', icon: '🔥' },
   { id: 'salads', name: 'Салаты', icon: '🥗' },
+  { id: 'bakery', name: 'Выпечка', icon: '🥐' },
   { id: 'sauces', name: 'Соусы', icon: '🍅' },
   { id: 'drinks', name: 'Напитки', icon: '🥤' },
 ];
@@ -324,6 +325,7 @@ export const CATEGORY_TITLES: Record<FilterCategory, string> = {
   lula: 'Люля-кебаб',
   grill_veg: 'Овощи на мангале',
   salads: 'Салаты',
+  bakery: 'Выпечка',
   sauces: 'Соусы',
   drinks: 'Напитки',
 };

@@ -126,7 +126,7 @@ export function AdminLoginView({
           <button
             type="submit"
             disabled={loading || !supabaseConfigured}
-            className="w-full mt-2 py-3.5 bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 disabled:opacity-50 text-white font-extrabold text-sm rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2"
+            className="w-full mt-2 py-3 bg-gradient-to-r from-[#EF5217] to-[#E84E0F] hover:from-[#E84E0F] hover:to-[#C03B08] disabled:opacity-50 text-white font-semibold text-sm rounded-full shadow-sm transition-all flex items-center justify-center gap-2"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{loading ? 'Проверка доступа...' : 'Войти в админ-панель'}</span>

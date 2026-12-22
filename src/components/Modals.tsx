@@ -53,7 +53,7 @@ export function ProductModal({ product, qty, onClose, onAdd }: ProductModalProps
           )}
         </div>
 
-        <h3 className="text-2xl font-black text-gray-900 leading-tight">{product.name}</h3>
+        <h3 className="text-xl sm:text-2xl font-extrabold text-gray-900 leading-tight">{product.name}</h3>
         <p className="text-sm text-gray-600 mt-2.5 leading-relaxed">
           {product.desc || 'Готовим на берёзовых углях из отборных свежих продуктов.'}
         </p>
@@ -61,11 +61,11 @@ export function ProductModal({ product, qty, onClose, onAdd }: ProductModalProps
         <div className="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between">
           <div>
             {product.oldPrice && (
-              <div className="text-xs text-gray-400 line-through font-bold tabular-nums">
+              <div className="text-xs text-gray-400 line-through font-medium tabular-nums">
                 {product.oldPrice} ₽
               </div>
             )}
-            <div className="text-2xl font-black text-gray-900 tabular-nums">{product.price} ₽</div>
+            <div className="text-xl sm:text-2xl font-extrabold text-gray-900 tabular-nums">{product.price} ₽</div>
           </div>
           <button
             type="button"
@@ -73,7 +73,7 @@ export function ProductModal({ product, qty, onClose, onAdd }: ProductModalProps
               onAdd(product.id);
               onClose();
             }}
-            className="bg-brand hover:bg-brand-hover text-white font-extrabold px-6 py-3.5 rounded-2xl shadow-fire transition-all flex items-center gap-2"
+            className="bg-[#FFF4EC] hover:bg-[#E84E0F] text-[#E84E0F] hover:text-white font-semibold text-xs sm:text-sm px-5 py-3 rounded-full transition-all flex items-center gap-2 active:scale-95"
           >
             <span>
               {qty > 0 ? `В расчёте (${qty}) • Добавить ещё` : 'Добавить в расчёт'}
@@ -572,7 +572,7 @@ export function ContactsModal({ isOpen, onClose, onNotify }: ContactsModalProps)
           <Phone className="w-6 h-6" />
         </div>
 
-        <h3 className="text-2xl font-black text-gray-900 leading-tight">
+        <h3 className="text-xl sm:text-2xl font-extrabold text-gray-900 leading-tight">
           Контактные номера
         </h3>
         <p className="text-xs sm:text-sm text-gray-500 mt-1.5 mb-5">
@@ -586,10 +586,10 @@ export function ContactsModal({ isOpen, onClose, onNotify }: ContactsModalProps)
               className="p-4 rounded-2xl bg-orange-50/70 border border-orange-100 space-y-3"
             >
               <div>
-                <div className="text-xs font-bold text-gray-500">{item.label}</div>
+                <div className="text-xs font-semibold text-gray-500">{item.label}</div>
                 <a
                   href={item.href}
-                  className="text-xl sm:text-2xl font-black text-brand-dark hover:text-brand transition-colors inline-block mt-1 tabular-nums"
+                  className="text-xl sm:text-2xl font-extrabold text-brand-dark hover:text-brand transition-colors inline-block mt-1 tabular-nums"
                 >
                   {item.display}
                 </a>
@@ -599,7 +599,7 @@ export function ContactsModal({ isOpen, onClose, onNotify }: ContactsModalProps)
               <div className="flex gap-2">
                 <a
                   href={item.href}
-                  className="flex-1 py-2.5 px-4 bg-brand hover:bg-brand-hover text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-fire transition-all flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 px-4 bg-gradient-to-r from-[#EF5217] to-[#E84E0F] hover:from-[#E84E0F] hover:to-[#C03B08] text-white font-semibold text-xs sm:text-sm rounded-full shadow-sm transition-all flex items-center justify-center gap-1.5"
                 >
                   <Phone className="w-4 h-4" />
                   <span>Позвонить</span>
@@ -607,7 +607,7 @@ export function ContactsModal({ isOpen, onClose, onNotify }: ContactsModalProps)
                 <button
                   type="button"
                   onClick={() => handleCopyPhone(item.display)}
-                  className="py-2.5 px-3.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                  className="py-2.5 px-4 bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 font-semibold text-xs sm:text-sm rounded-full transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Copy className="w-4 h-4 text-brand" />
                   <span>Скопировать</span>
@@ -620,7 +620,7 @@ export function ContactsModal({ isOpen, onClose, onNotify }: ContactsModalProps)
         <button
           type="button"
           onClick={onClose}
-          className="w-full mt-5 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-sm rounded-2xl transition-colors"
+          className="w-full mt-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold text-sm rounded-full transition-colors"
         >
           Закрыть
         </button>
@@ -702,7 +702,7 @@ export function YandexReviewsModal({ isOpen, onClose }: YandexReviewsModalProps)
             href={YANDEX_PROFILE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 py-3 px-4 bg-[#FC3F1D] hover:bg-[#e53718] text-white font-extrabold text-xs sm:text-sm rounded-2xl transition-colors flex items-center justify-center gap-2 shadow-sm"
+            className="flex-1 py-2.5 px-4 bg-[#FC3F1D] hover:bg-[#e53718] text-white font-semibold text-xs sm:text-sm rounded-full transition-colors flex items-center justify-center gap-2 shadow-xs"
           >
             <span>Открыть профиль в Яндекс Картах</span>
             <ExternalLink className="w-4 h-4" />
@@ -710,7 +710,7 @@ export function YandexReviewsModal({ isOpen, onClose }: YandexReviewsModalProps)
           <button
             type="button"
             onClick={onClose}
-            className="py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs sm:text-sm rounded-2xl transition-colors"
+            className="py-2.5 px-5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold text-xs sm:text-sm rounded-full transition-colors"
           >
             Закрыть
           </button>

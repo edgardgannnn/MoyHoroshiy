@@ -59,9 +59,9 @@ export function CostEstimateDrawer({
         >
           <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-white">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-black text-gray-900">Расчёт стоимости</h2>
+              <h2 className="text-xl font-extrabold text-gray-900">Расчёт стоимости</h2>
               {totalPortions > 0 && (
-                <span className="text-xs bg-orange-50 text-brand font-extrabold px-2.5 py-0.5 rounded-full tabular-nums">
+                <span className="text-xs bg-[#FFF4EC] text-[#E84E0F] font-semibold px-2.5 py-0.5 rounded-full tabular-nums">
                   {totalPortions} порц.
                 </span>
               )}
@@ -88,28 +88,28 @@ export function CostEstimateDrawer({
             </div>
           </div>
 
-          <div className="px-5 py-3 bg-gradient-to-r from-orange-50 to-amber-50 border-b border-orange-100 flex items-center justify-between gap-3">
+          <div className="px-5 py-3 bg-[#FFF4EC] border-b border-[#FFE2CE] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold text-gray-800">
               <Users className="w-4 h-4 text-brand shrink-0" />
               <span>Количество человек</span>
             </div>
-            <div className="flex items-center gap-2 bg-white border border-orange-200/80 rounded-xl px-2 py-1 shadow-xs">
+            <div className="flex items-center gap-2 bg-white border border-orange-200/80 rounded-full px-2 py-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => onPersonsChange(Math.max(1, safePersons - 1))}
                 aria-label="Уменьшить количество человек"
-                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand rounded-full font-semibold"
               >
                 −
               </button>
-              <span className="text-xs font-black min-w-[20px] text-center tabular-nums text-gray-900">
+              <span className="text-xs font-bold min-w-[20px] text-center tabular-nums text-gray-900">
                 {safePersons}
               </span>
               <button
                 type="button"
                 onClick={() => onPersonsChange(Math.min(999, safePersons + 1))}
                 aria-label="Увеличить количество человек"
-                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+                className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand rounded-full font-semibold"
               >
                 +
               </button>
@@ -159,21 +159,21 @@ export function CostEstimateDrawer({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2 py-1 shrink-0">
+                    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-full px-2 py-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => onChangeQty(item.id, -1)}
-                        className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+                        className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand rounded-full font-semibold"
                       >
                         −
                       </button>
-                      <span className="text-xs font-black min-w-[14px] text-center tabular-nums">
+                      <span className="text-xs font-bold min-w-[14px] text-center tabular-nums">
                         {item.qty}
                       </span>
                       <button
                         type="button"
                         onClick={() => onChangeQty(item.id, 1)}
-                        className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand font-bold"
+                        className="w-6 h-6 flex items-center justify-center text-gray-600 hover:text-brand rounded-full font-semibold"
                       >
                         +
                       </button>
@@ -228,7 +228,7 @@ export function CostEstimateDrawer({
                   </span>
                 </div>
               )}
-              <div className="flex justify-between text-lg font-black text-gray-900 pt-2.5 border-t border-gray-200/80">
+              <div className="flex justify-between text-lg font-extrabold text-gray-900 pt-2.5 border-t border-gray-200/80">
                 <span>Итоговая стоимость</span>
                 <span className="tabular-nums">{finalTotal.toLocaleString('ru-RU')} ₽</span>
               </div>
@@ -239,7 +239,7 @@ export function CostEstimateDrawer({
                 type="button"
                 onClick={onCopyEstimate}
                 disabled={items.length === 0}
-                className="w-full bg-white hover:bg-gray-100 disabled:bg-gray-100 disabled:text-gray-300 border border-gray-200 text-gray-800 font-bold py-3.5 px-4 rounded-2xl transition-all flex items-center justify-center gap-2 text-xs sm:text-sm"
+                className="w-full bg-white hover:bg-gray-100 disabled:bg-gray-100 disabled:text-gray-300 border border-gray-200 text-gray-800 font-semibold py-3 px-4 rounded-full transition-all flex items-center justify-center gap-2 text-xs sm:text-[13px]"
               >
                 <Copy className="w-4 h-4" />
                 <span>Скопировать расчёт</span>
@@ -250,7 +250,7 @@ export function CostEstimateDrawer({
                   onClose();
                   onOpenContacts();
                 }}
-                className="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white font-extrabold py-3.5 px-4 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-sm"
+                className="w-full bg-gradient-to-r from-[#EF5217] to-[#E84E0F] hover:from-[#E84E0F] hover:to-[#C03B08] text-white font-semibold py-3 px-4 rounded-full shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95 text-xs sm:text-[13px]"
               >
                 <Phone className="w-4 h-4" />
                 <span>Связаться с нами</span>

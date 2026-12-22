@@ -1,6 +1,6 @@
 {
-  "name": "Мой хороший — Доставка шашлыка",
-  "description": "Доставка горячего шашлыка и салатов за 35 минут",
+  "name": "Мой хороший",
+  "description": "Готовим с душой!",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
