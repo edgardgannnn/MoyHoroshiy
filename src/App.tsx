@@ -5,6 +5,9 @@
 
 import {
   Calculator,
+  Coffee,
+  Croissant,
+  Droplet,
   ExternalLink,
   Flame,
   FolderKanban,
@@ -13,10 +16,14 @@ import {
   Phone,
   Plus,
   PlusCircle,
+  Salad,
   Search,
   SlidersHorizontal,
+  Soup,
   Star,
   Trash2,
+  Utensils,
+  UtensilsCrossed,
   XCircle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -33,6 +40,11 @@ import {
   ProductModal,
   YandexReviewsModal,
 } from './components/Modals';
+import {
+  CATEGORIES as DEFAULT_CATEGORIES,
+  CATEGORY_TITLES,
+  DEFAULT_PRODUCTS,
+} from './data/menu';
 import {
   type AuthSession,
   getBrowserSupabase,
@@ -74,23 +86,60 @@ function loadSessionEstimate(): Record<number, number> {
   return {};
 }
 
+const DEFAULT_STORE_CATEGORIES: CategoryItem[] = DEFAULT_CATEGORIES.filter(
+  (c) => c.id !== 'all'
+).map((c, idx) => ({
+  id: c.id,
+  name: c.name,
+  icon: c.icon,
+  sortOrder: idx + 1,
+  isVisible: true,
+}));
+
+function renderCategoryIcon(catId: string, className = 'w-4 h-4 shrink-0') {
+  switch (catId) {
+    case 'first_courses':
+      return <Soup className={className} strokeWidth={1.9} />;
+    case 'second_courses':
+      return <UtensilsCrossed className={className} strokeWidth={1.9} />;
+    case 'mangal_all':
+    case 'shashlik':
+    case 'lula':
+    case 'grill_veg':
+      return <Flame className={className} strokeWidth={1.9} />;
+    case 'salads':
+      return <Salad className={className} strokeWidth={1.9} />;
+    case 'bakery':
+      return <Croissant className={className} strokeWidth={1.9} />;
+    case 'sauces':
+      return <Droplet className={className} strokeWidth={1.9} />;
+    case 'drinks':
+      return <Coffee className={className} strokeWidth={1.9} />;
+    default:
+      return <Utensils className={className} strokeWidth={1.9} />;
+  }
+}
+
 export default function App() {
   const [routeMode, setRouteMode] = useState<'storefront' | 'admin'>(() =>
     isAdminLocation() ? 'admin' : 'storefront'
   );
-  const [supabaseConfigured, setSupabaseConfigured] = useState(false);
+  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadSavedSession());
   const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(loadSavedSession()));
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_STORE_CATEGORIES);
+  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>(
+    DEFAULT_STORE_CATEGORIES
+  );
 
   const [estimateMap, setEstimateMap] = useState<Record<number, number>>(loadSessionEstimate);
   const [persons, setPersons] = useState<number>(1);
-  const [currentCategory, setCurrentCategory] = useState<FilterCategory>('all');
+  const [currentCategory, setCurrentCategory] = useState<FilterCategory>(
+    DEFAULT_STORE_CATEGORIES[0]?.id || 'first_courses'
+  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [onlyDiscounts, setOnlyDiscounts] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
 
   const [estimateOpen, setEstimateOpen] = useState(false);
@@ -165,10 +214,10 @@ export default function App() {
       if (typeof data.configured === 'boolean') {
         setSupabaseConfigured(data.configured);
       }
-      if (Array.isArray(data.categories)) {
-        setCategories(data.categories);
+      if (Array.isArray(data.categories) && (data.configured || data.categories.length > 0)) {
+        setCategories(data.categories.filter((c) => c.id !== 'all'));
       }
-      if (Array.isArray(data.products)) {
+      if (Array.isArray(data.products) && (data.configured || data.products.length > 0)) {
         setProducts(data.products);
       }
     } catch {
@@ -490,11 +539,9 @@ export default function App() {
       showToast(`❌ ${body.error || 'Не удалось удалить категорию'}`);
       return;
     }
-    if (
-      currentCategory !== 'all' &&
-      adminCategories.some((c) => c.dbId === dbId && c.id === currentCategory)
-    ) {
-      setCurrentCategory('all');
+    if (adminCategories.some((c) => c.dbId === dbId && c.id === currentCategory)) {
+      const nextCat = categories.find((c) => c.dbId !== dbId)?.id;
+      if (nextCat) setCurrentCategory(nextCat);
     }
     await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
     showToast('🗑️ Категория удалена');
@@ -507,18 +554,15 @@ export default function App() {
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
-      if (currentCategory === 'mangal_all') {
-        if (!['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category)) return false;
-      } else if (currentCategory !== 'all' && p.category !== currentCategory) {
-        return false;
-      }
-      if (onlyDiscounts && !p.oldPrice) return false;
       if (query) {
         const matchName = p.name.toLowerCase().includes(query);
         const matchDesc = (p.desc || '').toLowerCase().includes(query);
-        if (!matchName && !matchDesc) return false;
+        return matchName || matchDesc;
       }
-      return true;
+      if (currentCategory === 'mangal_all') {
+        return ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category);
+      }
+      return p.category === currentCategory;
     });
 
     if (sortBy === 'cheap') {
@@ -528,7 +572,7 @@ export default function App() {
       return [...list].sort((a, b) => b.price - a.price);
     }
     return [...list].sort((a, b) => (b.popular || 0) - (a.popular || 0));
-  }, [products, currentCategory, onlyDiscounts, searchQuery, sortBy]);
+  }, [products, currentCategory, searchQuery, sortBy]);
 
   const { totalPortions, distinctCount, finalTotal, estimateItems, upsellItems } =
     useMemo(() => {
@@ -615,14 +659,14 @@ export default function App() {
   }, [distinctCount, estimateItems, finalTotal, persons, showToast, totalPortions]);
 
   useEffect(() => {
-    if (currentCategory === 'all') return;
+    if (categories.length === 0) return;
     const visibleIds = new Set(categories.map((c) => c.id));
     const isValid =
       visibleIds.has(currentCategory) ||
       (visibleIds.has('mangal_all') &&
         ['shashlik', 'lula', 'grill_veg'].includes(currentCategory));
     if (!isValid) {
-      setCurrentCategory('all');
+      setCurrentCategory(categories[0].id);
     }
   }, [categories, currentCategory]);
 
@@ -630,32 +674,15 @@ export default function App() {
     currentCategory
   );
 
-  const categoryBarItems: CategoryItem[] = useMemo(
-    () => [{ id: 'all', name: 'Всё меню', icon: '🍽️' }, ...categories],
-    [categories]
-  );
+  const categoryBarItems: CategoryItem[] = useMemo(() => categories, [categories]);
 
   const dynamicCategoryTitles: Record<string, string> = useMemo(() => {
-    const map: Record<string, string> = { all: 'Всё меню' };
+    const map: Record<string, string> = { ...CATEGORY_TITLES };
     for (const c of categories) {
       map[c.id] = c.name;
     }
     return map;
   }, [categories]);
-
-  const MENU_SECTIONS = useMemo(
-    () =>
-      categories.map((cat) => ({
-        id: cat.id,
-        title: cat.name,
-        icon: cat.icon,
-        match: (p: Product) =>
-          cat.id === 'mangal_all'
-            ? ['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category)
-            : p.category === cat.id,
-      })),
-    [categories]
-  );
 
   if (routeMode === 'admin') {
     if (authChecking) {
@@ -731,7 +758,7 @@ export default function App() {
       </div>
 
       {/* ГЛАВНАЯ ШАПКА (HEADER) */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-gray-200/60 transition-all">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-[#EDEAE4] transition-all">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between py-3 gap-3 sm:gap-6">
             {/* Логотип */}
@@ -740,7 +767,8 @@ export default function App() {
                 href="#top"
                 onClick={(e) => {
                   e.preventDefault();
-                  selectCategory('all');
+                  setSearchQuery('');
+                  if (categories[0]) selectCategory(categories[0].id);
                 }}
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -751,11 +779,11 @@ export default function App() {
                   whileHover={{ scale: 1.12, rotate: -5 }}
                   whileTap={{ scale: 0.92 }}
                   transition={{ type: 'spring', stiffness: 380, damping: 18 }}
-                  className="relative w-10 h-10 bg-gradient-to-br from-[#F97316] to-[#C2410C] rounded-2xl flex items-center justify-center text-white font-black text-xl animate-icon-breathe overflow-visible"
+                  className="relative w-10 h-10 bg-gradient-to-br from-[#F26613] to-[#E84E0F] rounded-2xl flex items-center justify-center text-white font-bold text-xl animate-icon-breathe overflow-visible"
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute -inset-1.5 rounded-2xl bg-gradient-to-tr from-[#F97316]/55 to-[#FACC15]/45 blur-md animate-ember-glow pointer-events-none"
+                    className="absolute -inset-1.5 rounded-2xl bg-gradient-to-tr from-[#F26613]/45 to-[#E84E0F]/35 blur-md animate-ember-glow pointer-events-none"
                   />
                   <span
                     aria-hidden="true"
@@ -774,7 +802,7 @@ export default function App() {
                   <motion.span
                     whileHover={{ x: 2 }}
                     transition={{ type: 'spring', stiffness: 350, damping: 22 }}
-                    className="font-black text-lg sm:text-xl text-brand-dark tracking-tight leading-none inline-flex items-baseline gap-1.5 animate-brand-float"
+                    className="font-extrabold text-lg sm:text-xl text-brand-dark tracking-tight leading-none inline-flex items-baseline gap-1.5 animate-brand-float"
                   >
                     <motion.span
                       initial={{ opacity: 0, x: -6 }}
@@ -787,7 +815,7 @@ export default function App() {
                       initial={{ opacity: 0, x: 6 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.45, delay: 0.16 }}
-                      className="bg-gradient-to-r from-[#C2410C] via-[#FACC15] to-[#EA580C] bg-clip-text text-transparent animate-brand-shimmer"
+                      className="bg-gradient-to-r from-[#C03B08] via-[#F26613] to-[#E84E0F] bg-clip-text text-transparent animate-brand-shimmer"
                     >
                       ХОРОШИЙ
                     </motion.span>
@@ -796,9 +824,9 @@ export default function App() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.45, delay: 0.25 }}
-                    className="text-[10px] font-bold text-gray-400 tracking-wider uppercase mt-0.5 group-hover:text-brand/80 transition-colors"
+                    className="text-[10px] font-semibold text-gray-400 tracking-wider uppercase mt-0.5 group-hover:text-brand/80 transition-colors"
                   >
-                    горячим за 35 минут
+                    Готовим с душой!!!
                   </motion.span>
                 </div>
               </motion.a>
@@ -813,7 +841,7 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Найти шашлык из шейки, люля, цезарь, соус..."
-                  className="w-full pl-11 pr-10 py-2.5 bg-gray-100/90 border border-transparent rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/20 focus:border-brand focus:bg-white transition-all outline-none"
+                  className="w-full pl-11 pr-10 py-2.5 bg-[#F4F3F0] border border-transparent rounded-full text-sm font-medium focus:ring-2 focus:ring-brand/20 focus:border-brand focus:bg-white transition-all outline-none"
                 />
                 {searchQuery.trim().length > 0 && (
                   <button
@@ -833,23 +861,23 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setEstimateOpen(true)}
-                className="hidden md:flex items-center gap-3 bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white font-bold px-5 py-2.5 rounded-2xl shadow-fire transition-all active:scale-95"
+                className="hidden md:flex items-center gap-2.5 bg-gradient-to-r from-[#EF5217] to-[#E84E0F] hover:from-[#E84E0F] hover:to-[#C03B08] text-white font-semibold px-4 py-2 rounded-[18px] shadow-sm transition-all active:scale-95"
               >
                 <div className="relative">
-                  <Calculator className="w-5 h-5" />
+                  <Calculator className="w-[18px] h-[18px]" />
                   {totalPortions > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-white text-brand text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow tabular-nums">
+                    <span className="absolute -top-1.5 -right-1.5 bg-white text-brand text-[10px] font-extrabold w-4 h-4 rounded-full flex items-center justify-center shadow-xs tabular-nums">
                       {totalPortions}
                     </span>
                   )}
                 </div>
                 <div className="flex flex-col items-start leading-tight">
-                  <span className="text-sm font-extrabold tabular-nums">
+                  <span className="text-[13px] font-bold tabular-nums">
                     {totalPortions > 0
                       ? `${finalTotal.toLocaleString('ru-RU')} ₽`
                       : 'Расчёт стоимости'}
                   </span>
-                  <span className="text-[10px] text-white/80 font-medium">
+                  <span className="text-[10px] text-white/90 font-medium">
                     {totalPortions > 0 ? `${distinctCount} поз. в расчёте` : 'Выберите блюда'}
                   </span>
                 </div>
@@ -866,7 +894,7 @@ export default function App() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск шашлыка, люля и салатов..."
-                className="w-full pl-10 pr-4 py-2.5 bg-gray-100 rounded-2xl text-sm font-medium focus:ring-2 focus:ring-brand/30 focus:bg-white outline-none transition-all"
+                className="w-full pl-10 pr-4 py-2.5 bg-[#F4F3F0] rounded-full text-sm font-medium focus:ring-2 focus:ring-brand/30 focus:bg-white outline-none transition-all"
               />
             </div>
           </div>
@@ -878,24 +906,24 @@ export default function App() {
         {/* ГЛАВНЫЕ ПРОМО-БАННЕРЫ */}
         <section className="mb-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-            <div className="h-full bg-gradient-to-br from-[#EA580C] via-[#DC2626] to-[#991B1B] text-white p-6 sm:p-8 rounded-[32px] shadow-fire relative overflow-hidden flex flex-col justify-between min-h-[210px] group">
+            <div className="h-full bg-gradient-to-br from-[#EF5217] via-[#E14A0E] to-[#C03B08] text-white p-6 sm:p-8 rounded-[28px] shadow-fire relative overflow-hidden flex flex-col justify-between min-h-[210px] group">
               <div className="z-10 max-w-lg flex flex-col justify-between h-full">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 bg-white/20 text-xs font-extrabold px-3 py-1 rounded-full backdrop-blur-md">
+                  <div className="inline-flex items-center gap-1.5 bg-[#EF6A37]/65 text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full backdrop-blur-md">
                     <Flame className="w-3.5 h-3.5 fill-current" />
                     <span>Организуем доставку еды в вашу организацию.</span>
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-black mt-3 tracking-tight">
+                  <h2 className="text-xl sm:text-2xl font-extrabold mt-3 tracking-tight leading-tight">
                     Звоните и мы подберем меню именно для вашей организации.
                   </h2>
                 </div>
-                <div className="text-xs sm:text-sm text-white/90 mt-4 flex items-center gap-2 flex-wrap">
+                <div className="text-xs sm:text-[13px] font-medium text-white/95 mt-4 flex items-center gap-2.5 flex-wrap">
                   <span>Нажмите, чтобы связаться с нами</span>
                   <button
                     type="button"
                     onClick={() => setContactsModalOpen(true)}
                     aria-label="Открыть контактные номера"
-                    className="inline-flex items-center justify-center w-8 h-8 bg-white text-brand hover:bg-orange-50 rounded-xl shadow-sm transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                    className="inline-flex items-center justify-center w-8 h-8 bg-white text-[#E84E0F] hover:bg-[#FFF4EC] rounded-full shadow-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer"
                   >
                     <Phone className="w-4 h-4" />
                   </button>
@@ -917,11 +945,11 @@ export default function App() {
                 }
               }}
               aria-label="Открыть рейтинг и отзывы на Яндекс Картах"
-              className="h-full cursor-pointer bg-gradient-to-br from-[#18181B] via-[#202024] to-[#27272A] border border-white/10 text-white p-6 sm:p-8 rounded-[32px] shadow-soft relative overflow-hidden flex flex-col justify-between min-h-[210px] group"
+              className="h-full cursor-pointer bg-gradient-to-br from-[#201F1E] via-[#171615] to-[#0F0E0E] border border-white/10 text-white p-6 sm:p-8 rounded-[28px] shadow-soft relative overflow-hidden flex flex-col justify-between min-h-[210px] group"
             >
               <div className="z-10 flex flex-col justify-between h-full">
                 <div>
-                  <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/10 text-white text-xs font-extrabold px-3 py-1 rounded-full">
+                  <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/10 text-white text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full">
                     <svg
                       viewBox="0 0 24 24"
                       className="w-3.5 h-3.5 shrink-0"
@@ -937,19 +965,19 @@ export default function App() {
                   </div>
 
                   <div className="mt-3.5 flex items-center gap-3.5">
-                    <span className="text-4xl sm:text-5xl font-black tracking-tight tabular-nums leading-none bg-gradient-to-b from-white to-amber-100 bg-clip-text text-transparent">
+                    <span className="text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums leading-none text-white">
                       5,0
                     </span>
                     <div className="space-y-1">
-                      <div className="flex items-center gap-0.5 text-[#FFCC00]" aria-label="Рейтинг 5 из 5">
+                      <div className="flex items-center gap-0.5 text-[#F59E0B]" aria-label="Рейтинг 5 из 5">
                         {Array.from({ length: 5 }).map((_, idx) => (
                           <Star
                             key={idx}
-                            className="w-4 h-4 sm:w-[18px] sm:h-[18px] fill-[#FFCC00] text-[#FFCC00] drop-shadow-[0_1px_6px_rgba(255,204,0,0.45)]"
+                            className="w-4 h-4 sm:w-[18px] sm:h-[18px] fill-[#F59E0B] text-[#F59E0B]"
                           />
                         ))}
                       </div>
-                      <p className="text-xs sm:text-sm font-bold text-gray-200 tabular-nums">
+                      <p className="text-xs sm:text-[13px] font-medium text-[#D6D3CD] tabular-nums">
                         138 отзывов • 317 оценок
                       </p>
                     </div>
@@ -957,7 +985,7 @@ export default function App() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-white/90 group-hover:text-[#FFCC00] transition-colors">
+                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-white/90 group-hover:text-[#F59E0B] transition-colors">
                     <span>Читать отзывы</span>
                     <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
                   </span>
@@ -966,7 +994,7 @@ export default function App() {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-[#FC3F1D] text-white text-xs font-bold transition-colors border border-white/10"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2D2D2C] hover:bg-[#E84E0F] text-white text-xs font-medium transition-colors border border-white/15"
                   >
                     <span>На карте</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -976,41 +1004,47 @@ export default function App() {
 
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-gradient-to-tr from-[#FC3F1D]/25 via-[#FFCC00]/20 to-transparent blur-2xl group-hover:scale-110 transition-transform duration-500"
+                className="pointer-events-none absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-gradient-to-tr from-[#E84E0F]/15 via-[#F59E0B]/10 to-transparent blur-2xl group-hover:scale-110 transition-transform duration-500"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-5 bottom-4 opacity-[0.12] group-hover:opacity-20 group-hover:scale-110 group-hover:rotate-6 transition-all duration-500 select-none"
+                className="pointer-events-none absolute right-5 bottom-4 opacity-[0.07] group-hover:opacity-15 group-hover:scale-110 group-hover:rotate-6 transition-all duration-500 select-none"
               >
-                <Star className="w-24 h-24 fill-[#FFCC00] text-[#FFCC00]" />
+                <Star className="w-24 h-24 fill-white text-white" />
               </div>
             </div>
           </div>
         </section>
 
         {/* МЕНЮ КАТЕГОРИЙ */}
-        <section className="sticky top-[124px] md:top-[64px] z-30 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-6 border-b border-gray-200/60">
-          <div className="flex items-center justify-between gap-4 relative">
+        <section className="sticky top-[124px] md:top-[64px] z-30 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-5">
+          <div className="flex items-center justify-start gap-4 relative">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
               {categoryBarItems.map((cat) => {
                 const active =
-                  cat.id === 'mangal_all'
+                  searchQuery.trim() === '' &&
+                  (cat.id === 'mangal_all'
                     ? isMangalActive
-                    : currentCategory === cat.id;
+                    : currentCategory === cat.id);
                 const baseClasses =
-                  'flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer select-none';
+                  'flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer select-none shadow-[0_2px_8px_rgba(20,20,20,0.04)]';
                 const stateClasses = active
-                  ? 'bg-brand-dark text-white shadow-md'
-                  : 'bg-white text-gray-700 hover:bg-orange-50 hover:text-brand border border-gray-200/70';
+                  ? 'bg-[#141414] text-white border border-[#141414]'
+                  : 'bg-white text-[#262421] hover:bg-[#FFF4EC] hover:border-[#E84E0F]/40 border border-[#EAE6DF]';
 
                 return (
                   <button
                     type="button"
                     key={cat.id}
-                    onClick={() => selectCategory(cat.id as FilterCategory)}
+                    onClick={() => {
+                      setSearchQuery('');
+                      selectCategory(cat.id as FilterCategory);
+                    }}
                     className={`${baseClasses} ${stateClasses}`}
                   >
-                    <span>{cat.icon}</span>
+                    <span className={active ? 'text-white' : 'text-[#E84E0F]'}>
+                      {renderCategoryIcon(cat.id, 'w-4 h-4 shrink-0')}
+                    </span>
                     <span>{cat.name}</span>
                   </button>
                 );
@@ -1045,7 +1079,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenEditor(null)}
-                className="flex-1 sm:flex-initial bg-brand hover:bg-brand-hover text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-2xl shadow-fire transition-all flex items-center justify-center gap-1.5"
+                className="flex-1 sm:flex-initial bg-brand hover:bg-brand-hover text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-full shadow-xs transition-all flex items-center justify-center gap-1.5"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Добавить блюдо</span>
@@ -1053,7 +1087,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCategoryManagerOpen(true)}
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm rounded-full transition-colors flex items-center gap-1.5"
               >
                 <FolderKanban className="w-4 h-4 text-orange-400" />
                 <span>Категории</span>
@@ -1061,14 +1095,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateTo('admin')}
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 font-bold text-xs sm:text-sm rounded-2xl transition-colors"
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 text-gray-200 font-semibold text-xs sm:text-sm rounded-full transition-colors"
               >
                 Панель
               </button>
               <button
                 type="button"
                 onClick={handleLogoutAdmin}
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-red-500/20 text-white font-bold text-xs sm:text-sm rounded-2xl transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 bg-white/10 hover:bg-red-500/20 text-white font-semibold text-xs sm:text-sm rounded-full transition-colors flex items-center gap-1.5"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Выйти</span>
@@ -1080,32 +1114,27 @@ export default function App() {
         {/* СЕТКА ТОВАРОВ */}
         <section ref={menuSectionRef} className="scroll-mt-32">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <div className="flex items-baseline gap-3">
-              <h2 className="text-2xl sm:text-3xl font-black text-brand-dark tracking-tight">
-                {dynamicCategoryTitles[currentCategory] || 'Меню'}
+            <div className="flex items-center gap-2.5">
+              {searchQuery.trim() === '' && (
+                <span className="w-8 h-8 rounded-full bg-[#FFF4EC] text-[#E84E0F] flex items-center justify-center shrink-0">
+                  {renderCategoryIcon(currentCategory, 'w-4 h-4')}
+                </span>
+              )}
+              <h2 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight">
+                {searchQuery.trim() !== ''
+                  ? `Поиск: «${searchQuery.trim()}»`
+                  : dynamicCategoryTitles[currentCategory] || 'Меню'}
               </h2>
-              <span className="text-xs sm:text-sm font-semibold text-gray-400 bg-white px-2.5 py-1 rounded-full border border-gray-100 tabular-nums">
+              <span className="text-[11px] sm:text-xs font-semibold text-[#66625C] bg-[#EFECE6] px-2.5 py-0.5 rounded-full tabular-nums">
                 {filteredProducts.length} поз.
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOnlyDiscounts((prev) => !prev)}
-                className={`text-xs font-bold px-3.5 py-2 rounded-xl border transition-all flex items-center gap-1.5 ${
-                  onlyDiscounts
-                    ? 'bg-brand text-white border-brand'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-brand'
-                }`}
-              >
-                <span className={onlyDiscounts ? 'text-white' : 'text-brand'}>%</span>{' '}
-                Скидки
-              </button>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 outline-none focus:border-brand cursor-pointer"
+                className="text-xs font-semibold px-3.5 py-2 rounded-full border border-[#E8E4DC] bg-white text-[#2B2926] outline-none focus:border-[#E84E0F] cursor-pointer"
               >
                 <option value="popular">По популярности</option>
                 <option value="cheap">Сначала дешевле</option>
@@ -1117,7 +1146,7 @@ export default function App() {
           {filteredProducts.length === 0 ? (
             <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
               <div className="text-4xl mb-3">🔍</div>
-              <h3 className="text-lg font-black text-gray-900">Ничего не нашлось</h3>
+              <h3 className="text-lg font-bold text-gray-900">Ничего не нашлось</h3>
               <p className="text-xs text-gray-500 mt-1 mb-4">
                 Попробуйте изменить запрос или сбросить фильтры
               </p>
@@ -1125,157 +1154,12 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
-                  selectCategory('all');
-                  setOnlyDiscounts(false);
+                  if (categories[0]) selectCategory(categories[0].id);
                 }}
-                className="px-5 py-2.5 bg-brand text-white text-xs font-bold rounded-xl"
+                className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-full transition-colors"
               >
-                Показать всё меню
+                Сбросить поиск
               </button>
-            </div>
-          ) : currentCategory === 'all' && searchQuery.trim() === '' ? (
-            <div className="space-y-10">
-              {MENU_SECTIONS.map((sec) => {
-                const sectionItems = filteredProducts.filter(sec.match);
-                if (sectionItems.length === 0) return null;
-                return (
-                  <div key={sec.id}>
-                    <div className="flex items-center justify-between gap-3 mb-4 pb-2 border-b border-gray-200/70">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">{sec.icon}</span>
-                        <h3 className="text-xl sm:text-2xl font-black text-brand-dark tracking-tight">
-                          {sec.title}
-                        </h3>
-                        <span className="text-xs font-semibold text-gray-400 tabular-nums">
-                          {sectionItems.length} поз.
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => selectCategory(sec.id)}
-                        className="text-xs font-bold text-brand hover:underline whitespace-nowrap shrink-0"
-                      >
-                        Только этот раздел
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
-                      {sectionItems.map((item) => {
-                        const qty = estimateMap[item.id] || 0;
-                        return (
-                          <div
-                            key={item.id}
-                            className="bg-white rounded-[26px] p-3 sm:p-4 shadow-card hover:shadow-soft border border-gray-100/80 flex flex-col justify-between transition-all group relative"
-                          >
-                            {isAdmin && (
-                              <div className="absolute top-2.5 right-2.5 z-20 flex gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditor(item)}
-                                  title="Редактировать"
-                                  className="w-8 h-8 rounded-xl bg-brand-dark/90 text-white hover:bg-brand flex items-center justify-center shadow"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteProduct(item.id)}
-                                  title="Удалить"
-                                  className="w-8 h-8 rounded-xl bg-red-600/90 text-white hover:bg-red-700 flex items-center justify-center shadow"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            )}
-
-                            <div>
-                              <div
-                                onClick={() => setSelectedProduct(item)}
-                                className="cursor-pointer h-32 sm:h-36 rounded-2xl bg-gradient-to-br from-orange-50/80 via-amber-50/50 to-stone-100 flex items-center justify-center relative overflow-hidden mb-3"
-                              >
-                                {item.image ? (
-                                  <img
-                                    src={item.image}
-                                    alt={item.name}
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                  />
-                                ) : (
-                                  <span className="text-5xl sm:text-6xl group-hover:scale-110 transition-transform duration-300 select-none">
-                                    {item.emoji || '🔥'}
-                                  </span>
-                                )}
-                                {item.badge && (
-                                  <span className="absolute top-2 left-2 bg-brand text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-sm">
-                                    {item.badge}
-                                  </span>
-                                )}
-                                {item.weight && (
-                                  <span className="absolute bottom-2 right-2 bg-white/90 backdrop-blur-xs text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded-lg">
-                                    {item.weight}
-                                  </span>
-                                )}
-                              </div>
-
-                              <h3
-                                onClick={() => setSelectedProduct(item)}
-                                className="cursor-pointer font-extrabold text-sm sm:text-[15px] text-gray-900 leading-snug line-clamp-2 group-hover:text-brand transition-colors"
-                              >
-                                {item.name}
-                              </h3>
-                              <p className="text-[11px] text-gray-400 line-clamp-2 mt-1 leading-relaxed">
-                                {item.desc || ''}
-                              </p>
-                            </div>
-
-                            <div className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
-                              <div>
-                                {item.oldPrice && (
-                                  <div className="text-[11px] text-gray-400 line-through font-semibold leading-none tabular-nums">
-                                    {item.oldPrice} ₽
-                                  </div>
-                                )}
-                                <div className="text-base sm:text-lg font-black text-gray-900 leading-tight tabular-nums">
-                                  {item.price} ₽
-                                </div>
-                              </div>
-
-                              {qty === 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() => changeQty(item.id, 1)}
-                                  className="bg-orange-50 hover:bg-brand text-brand hover:text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition-all flex items-center gap-1 active:scale-95"
-                                >
-                                  <Plus className="w-4 h-4" />
-                                  <span>В расчёт</span>
-                                </button>
-                              ) : (
-                                <div className="flex items-center gap-2 bg-brand text-white rounded-xl px-2 py-1.5 shadow-sm">
-                                  <button
-                                    type="button"
-                                    onClick={() => changeQty(item.id, -1)}
-                                    className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold"
-                                  >
-                                    −
-                                  </button>
-                                  <span className="text-xs sm:text-sm font-black min-w-[16px] text-center tabular-nums">
-                                    {qty}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => changeQty(item.id, 1)}
-                                    className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold"
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
@@ -1310,7 +1194,19 @@ export default function App() {
                     <div>
                       <div
                         onClick={() => setSelectedProduct(item)}
-                        className="cursor-pointer h-32 sm:h-36 rounded-2xl bg-gradient-to-br from-orange-50/80 via-amber-50/50 to-stone-100 flex items-center justify-center relative overflow-hidden mb-3"
+                        className={`cursor-pointer h-32 sm:h-36 rounded-2xl flex items-center justify-center relative overflow-hidden mb-3 ${
+                          item.category === 'first_courses'
+                            ? 'bg-[#FCF1C4]'
+                            : item.category === 'second_courses'
+                              ? 'bg-[#DCF5E2]'
+                              : item.category === 'salads'
+                                ? 'bg-[#E9F5E1]'
+                                : item.category === 'bakery'
+                                  ? 'bg-[#FDF0E1]'
+                                  : item.category === 'sauces' || item.category === 'drinks'
+                                    ? 'bg-[#FFF4EC]'
+                                    : 'bg-[#EDE7DC]'
+                        }`}
                       >
                         {item.image ? (
                           <img
@@ -1337,11 +1233,11 @@ export default function App() {
 
                       <h3
                         onClick={() => setSelectedProduct(item)}
-                        className="cursor-pointer font-extrabold text-sm sm:text-[15px] text-gray-900 leading-snug line-clamp-2 group-hover:text-brand transition-colors"
+                        className="cursor-pointer font-bold text-[13px] sm:text-sm text-gray-900 leading-snug line-clamp-2 group-hover:text-brand transition-colors"
                       >
                         {item.name}
                       </h3>
-                      <p className="text-[11px] text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-gray-500 font-normal line-clamp-2 mt-1 leading-relaxed">
                         {item.desc || ''}
                       </p>
                     </div>
@@ -1349,11 +1245,11 @@ export default function App() {
                     <div className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
                       <div>
                         {item.oldPrice && (
-                          <div className="text-[11px] text-gray-400 line-through font-semibold leading-none tabular-nums">
+                          <div className="text-[11px] text-gray-400 line-through font-medium leading-none tabular-nums">
                             {item.oldPrice} ₽
                           </div>
                         )}
-                        <div className="text-base sm:text-lg font-black text-gray-900 leading-tight tabular-nums">
+                        <div className="text-[15px] sm:text-base font-extrabold text-gray-900 leading-tight tabular-nums">
                           {item.price} ₽
                         </div>
                       </div>
@@ -1362,27 +1258,27 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => changeQty(item.id, 1)}
-                          className="bg-orange-50 hover:bg-brand text-brand hover:text-white font-extrabold text-xs sm:text-sm px-3.5 py-2 rounded-xl transition-all flex items-center gap-1 active:scale-95"
+                          className="bg-[#FFF4EC] hover:bg-[#E84E0F] text-[#E84E0F] hover:text-white font-semibold text-[11px] sm:text-xs px-3 py-1.5 rounded-full transition-all flex items-center gap-1 active:scale-95 whitespace-nowrap"
                         >
-                          <Plus className="w-4 h-4" />
+                          <Plus className="w-3.5 h-3.5" />
                           <span>В расчёт</span>
                         </button>
                       ) : (
-                        <div className="flex items-center gap-2 bg-brand text-white rounded-xl px-2 py-1.5 shadow-sm">
+                        <div className="flex items-center gap-1.5 bg-brand text-white rounded-full px-1.5 py-1 shadow-xs">
                           <button
                             type="button"
                             onClick={() => changeQty(item.id, -1)}
-                            className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold"
+                            className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-full transition-colors font-semibold"
                           >
                             −
                           </button>
-                          <span className="text-xs sm:text-sm font-black min-w-[16px] text-center tabular-nums">
+                          <span className="text-xs font-bold min-w-[16px] text-center tabular-nums">
                             {qty}
                           </span>
                           <button
                             type="button"
                             onClick={() => changeQty(item.id, 1)}
-                            className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-lg transition-colors font-bold"
+                            className="w-6 h-6 flex items-center justify-center hover:bg-white/20 rounded-full transition-colors font-semibold"
                           >
                             +
                           </button>
@@ -1406,16 +1302,16 @@ export default function App() {
         <button
           type="button"
           onClick={() => setEstimateOpen(true)}
-          className="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] text-white font-bold py-3.5 px-5 rounded-2xl shadow-fire flex items-center justify-between active:scale-95"
+          className="w-full bg-gradient-to-r from-[#EF5217] to-[#E84E0F] text-white font-semibold py-3 px-5 rounded-full shadow-sm flex items-center justify-between active:scale-95"
         >
           <div className="flex items-center gap-2.5">
-            <span className="text-xs bg-white text-brand w-6 h-6 rounded-full font-black flex items-center justify-center tabular-nums">
+            <span className="text-xs bg-white text-[#E84E0F] w-6 h-6 rounded-full font-extrabold flex items-center justify-center tabular-nums">
               {totalPortions}
             </span>
             <span className="text-xs text-white/90 font-medium">{distinctCount} поз.</span>
           </div>
-          <span className="text-base font-extrabold">Расчёт стоимости</span>
-          <span className="text-base font-black tabular-nums">
+          <span className="text-sm font-bold">Расчёт стоимости</span>
+          <span className="text-sm font-extrabold tabular-nums">
             {finalTotal.toLocaleString('ru-RU')} ₽
           </span>
         </button>
