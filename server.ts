@@ -79,6 +79,44 @@ interface AuthenticatedRequest extends Request {
   accessToken?: string;
 }
 
+const DEFAULT_FALLBACK_CATEGORIES = [
+  { dbId: 1, id: 'first_courses', name: 'Первые блюда', icon: '🍲', sortOrder: 1, isVisible: true },
+  { dbId: 2, id: 'second_courses', name: 'Вторые блюда', icon: '🍛', sortOrder: 2, isVisible: true },
+  { dbId: 3, id: 'mangal_all', name: 'Мангал', icon: '🔥', sortOrder: 3, isVisible: true },
+  { dbId: 4, id: 'salads', name: 'Салаты', icon: '🥗', sortOrder: 4, isVisible: true },
+  { dbId: 7, id: 'bakery', name: 'Выпечка', icon: '🥐', sortOrder: 5, isVisible: true },
+  { dbId: 5, id: 'sauces', name: 'Соусы', icon: '🍅', sortOrder: 6, isVisible: true },
+  { dbId: 6, id: 'drinks', name: 'Напитки', icon: '🥤', sortOrder: 7, isVisible: true },
+];
+
+const DEFAULT_FALLBACK_PRODUCTS = [
+  { id: 1, name: 'Шашлык из свиной шейки', category: 'shashlik', price: 590, oldPrice: 690, weight: '250 г', emoji: '🥩', image: null, badge: 'Хит продаж', popular: 100, desc: 'Отборная фермерская свиная шейка, маринованная в луковом соке с чёрным перцем и кориандром. Жарим на берёзовых углях до золотистой корочки.' },
+  { id: 2, name: 'Шашлык из куриного бедра', category: 'shashlik', price: 460, oldPrice: null, weight: '250 г', emoji: '🍗', image: null, badge: 'Сочный', popular: 92, desc: 'Нежное филе куриного бедра без кости в фирменном маринаде с паприкой, чесноком и пряными травами.' },
+  { id: 3, name: 'Каре ягнёнка на углях', category: 'shashlik', price: 980, oldPrice: 1150, weight: '250 г', emoji: '🍖', image: null, badge: 'Выбор шефа', popular: 88, desc: 'Молодой дагестанский ягнёнок на косточке с розмарином, тимьяном и морской солью.' },
+  { id: 4, name: 'Люля-кебаб из баранины', category: 'lula', price: 540, oldPrice: null, weight: '220 г', emoji: '🍢', image: null, badge: 'На углях', popular: 95, desc: 'Рубленая мякоть баранины с курдюком, кинзой, зирой и репчатым луком. Подаётся с зеленью.' },
+  { id: 5, name: 'Люля-кебаб куриный с сыром', category: 'lula', price: 490, oldPrice: 560, weight: '220 г', emoji: '🧀', image: null, badge: '-12%', popular: 89, desc: 'Нежный рубленый кебаб из куриного филе с тягучим сыром сулугуни внутри.' },
+  { id: 6, name: 'Овощи на мангале Ассорти', category: 'grill_veg', price: 390, oldPrice: null, weight: '300 г', emoji: '🫑', image: null, badge: 'С дымком', popular: 84, desc: 'Баклажаны, цукини, сладкий болгарский перец и спелые томаты, запечённые на открытом огне с чесночным маслом.' },
+  { id: 7, name: 'Шампиньоны на углях', category: 'grill_veg', price: 340, oldPrice: null, weight: '200 г', emoji: '🍄', image: null, badge: null, popular: 80, desc: 'Крупные шляпки шампиньонов, маринованные в сметанно-чесночном соусе с укропом.' },
+  { id: 8, name: 'Салат Цезарь с курицей гриль', category: 'salads', price: 470, oldPrice: 540, weight: '240 г', emoji: '🥗', image: null, badge: 'Свежий', popular: 91, desc: 'Хрустящий салат айсберг, куриное филе с мангала, томаты черри, пармезан, пшеничные гренки и фирменный соус.' },
+  { id: 9, name: 'Грузинский салат с грецким орехом', category: 'salads', price: 420, oldPrice: null, weight: '230 г', emoji: '🥒', image: null, badge: 'К мясу', popular: 87, desc: 'Спелые бакинские томаты, хрустящие огурцы, красный лук, кинза, базилик и заправка из толчёного грецкого ореха.' },
+  { id: 10, name: 'Тёплый салат с баклажанами', category: 'salads', price: 490, oldPrice: null, weight: '250 г', emoji: '🍆', image: null, badge: 'Хит', popular: 93, desc: 'Хрустящие баклажаны, розовые томаты, творожный сыр, кинза и кисло-сладкий соус чили.' },
+  { id: 11, name: 'Фирменный соус Сацебели', category: 'sauces', price: 110, oldPrice: null, weight: '60 г', emoji: '🍅', image: null, badge: null, popular: 97, desc: 'Домашний томатный соус с кинзой, чесноком, хмели-сунели и лёгкой остринкой.' },
+  { id: 12, name: 'Белый чесночный соус с зеленью', category: 'sauces', price: 110, oldPrice: null, weight: '60 г', emoji: '🧄', image: null, badge: null, popular: 90, desc: 'Нежный соус на основе мацони и сметаны со свежим укропом и чесноком.' },
+  { id: 13, name: 'Тонкий армянский лаваш', category: 'sauces', price: 90, oldPrice: null, weight: '120 г', emoji: '🫓', image: null, badge: null, popular: 86, desc: 'Свежий мягкий лаваш из тандыра — идеально, чтобы завернуть горячий шашлык.' },
+  { id: 14, name: 'Домашний морс из клюквы и брусники', category: 'drinks', price: 190, oldPrice: null, weight: '0.5 л', emoji: '🥤', image: null, badge: 'Освежает', popular: 85, desc: 'Варим сами из северных ягод с минимальным добавлением сахара.' },
+  { id: 15, name: 'Сербская плескавица', category: 'shashlik', price: 560, oldPrice: null, weight: '260 г', emoji: '🍖', image: null, badge: 'На углях', popular: 91, desc: 'Сочная рубленая котлета из отборной свинины и говядины с паприкой, луком и сыром, обжаренная на берёзовых углях.' },
+  { id: 16, name: 'Куриный кебаб', category: 'lula', price: 450, oldPrice: null, weight: '220 г', emoji: '🍢', image: null, badge: 'Нежный', popular: 90, desc: 'Ароматный рубленый кебаб из куриного филе бедра и грудки со свежей зеленью, чесноком и пряными специями.' },
+  { id: 17, name: 'Кебаб св/гов', category: 'lula', price: 530, oldPrice: null, weight: '220 г', emoji: '🍢', image: null, badge: 'Хит мангала', popular: 94, desc: 'Классический люля-кебаб из рубленой свинины и мраморной говядины с репчатым луком, кинзой и чёрным перцем.' },
+  { id: 18, name: 'Куриный шашлык', category: 'shashlik', price: 440, oldPrice: null, weight: '250 г', emoji: '🍗', image: null, badge: null, popular: 89, desc: 'Сочные кусочки куриного филе, замаринованные в специях и травах, обжаренные на открытом огне до румяной корочки.' },
+  { id: 19, name: 'Бифштекс', category: 'shashlik', price: 640, oldPrice: null, weight: '250 г', emoji: '🥩', image: null, badge: 'Выбор шефа', popular: 92, desc: 'Рубленый бифштекс из отборной говядины с дымком мангала, подаётся сочным с пряным маслом и зеленью.' },
+  { id: 20, name: 'Борщ домашний с говядиной', category: 'first_courses', price: 390, oldPrice: null, weight: '350 мл', emoji: '🍲', image: null, badge: 'Горячий', popular: 93, desc: 'Наваристый борщ на говяжьем бульоне со свежей зеленью, чесночными пампушками и сметаной.' },
+  { id: 21, name: 'Суп Харчо по-грузински', category: 'first_courses', price: 420, oldPrice: null, weight: '350 мл', emoji: '🥣', image: null, badge: 'С остринкой', popular: 91, desc: 'Ароматный острый суп с говядиной, рисом, грецким орехом, ткемали, кинзой и хмели-сунели.' },
+  { id: 22, name: 'Солянка мясная сборная', category: 'first_courses', price: 430, oldPrice: 490, weight: '350 мл', emoji: '🍲', image: null, badge: 'Хит', popular: 89, desc: 'Густая солянка с копчёностями, отварной говядиной, маслинами, каперсами, лимоном и сметаной.' },
+  { id: 23, name: 'Плов узбекский с бараниной', category: 'second_courses', price: 540, oldPrice: null, weight: '320 г', emoji: '🍛', image: null, badge: 'Из казана', popular: 96, desc: 'Рассыпчатый плов из риса лазер с нежной бараниной, жёлтой морковью, нутом, барбарисом и зирой.' },
+  { id: 24, name: 'Долма в виноградных листьях', category: 'second_courses', price: 490, oldPrice: null, weight: '260 г', emoji: '🫔', image: null, badge: 'По-домашнему', popular: 90, desc: 'Молодые виноградные листья с сочной начинкой из говядины, свинины и пряных трав. Подаётся с мацони.' },
+  { id: 25, name: 'Жаркое по-домашнему с телятиной', category: 'second_courses', price: 560, oldPrice: 630, weight: '300 г', emoji: '🥘', image: null, badge: 'Сытно', popular: 88, desc: 'Томлёная телятина с молодым картофелем, шампиньонами, болгарским перцем и зеленью.' },
+];
+
 function mapCategoryRow(row: CategoryRow) {
   return {
     dbId: row.id,
@@ -354,8 +392,8 @@ export async function createApp() {
     if (!isSupabaseConfigured || !publicSupabase) {
       res.json({
         configured: false,
-        categories: [],
-        products: [],
+        categories: DEFAULT_FALLBACK_CATEGORIES,
+        products: DEFAULT_FALLBACK_PRODUCTS,
       });
       return;
     }
