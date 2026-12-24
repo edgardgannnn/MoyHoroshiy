@@ -1000,6 +1000,11 @@ export async function createApp() {
     }
   });
 
+  // Unknown /api/* routes must return JSON 404 instead of falling through to SPA HTML.
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `API-маршрут не найден: ${req.originalUrl}` });
+  });
+
   if (process.env.NETLIFY) {
     // Netlify serves the frontend from the published dist directory.
     // This function only handles /api requests.

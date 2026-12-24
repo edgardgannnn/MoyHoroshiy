@@ -931,13 +931,34 @@ export default function App() {
                 <p className="mt-3 text-sm sm:text-[15px] font-medium text-white/95">
                   Мы находимся по адресу: Сокурский тракт 22А
                 </p>
-                <div className="mt-6 flex items-center">
+                <div className="mt-6 flex items-center gap-3">
+                  <a
+                    href="https://t.me/+79276295560"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Написать в Telegram +7 927 629 55 60"
+                    title="Telegram: +7 927 629 55 60"
+                    className="w-10 h-10 rounded-full bg-white hover:bg-[#FFF4EC] text-[#D8430A] flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                  >
+                    <Send className="w-4.5 h-4.5 -translate-x-[1px] translate-y-[0.5px]" />
+                  </a>
                   <button
                     type="button"
-                    onClick={() => setContactsModalOpen(true)}
-                    className="px-5 py-2.5 rounded-xl bg-white hover:bg-[#FFF4EC] text-[#D8430A] text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && navigator.clipboard) {
+                        navigator.clipboard
+                          .writeText(window.location.href)
+                          .then(() => showToast('Ссылка на сайт скопирована'))
+                          .catch(() => setContactsModalOpen(true));
+                      } else {
+                        setContactsModalOpen(true);
+                      }
+                    }}
+                    aria-label="Поделиться ссылкой на сайт"
+                    title="Поделиться ссылкой на сайт"
+                    className="w-10 h-10 rounded-full bg-white/18 hover:bg-white text-white hover:text-[#D8430A] border border-white/30 backdrop-blur-sm flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
                   >
-                    Подобрать меню
+                    <Share2 className="w-4.5 h-4.5" />
                   </button>
                 </div>
               </div>
@@ -1361,33 +1382,6 @@ export default function App() {
               <p className="mt-4 text-sm text-[#98A4B3] leading-relaxed max-w-xs">
                 Сервис быстрой доставки вкусной и горячей еды в ваши организации. Радуем гостей с 2014 года.
               </p>
-              <div className="mt-5 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setContactsModalOpen(true)}
-                  aria-label="Связаться с нами"
-                  className="w-9 h-9 rounded-full bg-white/5 hover:bg-[#E84E0F] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof window !== 'undefined' && navigator.clipboard) {
-                      navigator.clipboard
-                        .writeText(window.location.href)
-                        .then(() => showToast('Ссылка на сайт скопирована'))
-                        .catch(() => setContactsModalOpen(true));
-                    } else {
-                      setContactsModalOpen(true);
-                    }
-                  }}
-                  aria-label="Поделиться ссылкой на сайт"
-                  className="w-9 h-9 rounded-full bg-white/5 hover:bg-[#E84E0F] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Share2 className="w-4 h-4" />
-                </button>
-              </div>
             </div>
 
             {/* Контакты */}
@@ -1396,23 +1390,13 @@ export default function App() {
                 Контакты
               </h3>
               <ul className="space-y-3 text-sm text-[#B8C2CF]">
-                <li>
-                  <a
-                    href="tel:+79276295560"
-                    className="inline-flex items-center gap-2.5 hover:text-white transition-colors tabular-nums"
-                  >
-                    <Phone className="w-4 h-4 text-[#FF5A1F] shrink-0" />
-                    <span>+7 (927) 629-55-60</span>
-                  </a>
+                <li className="flex items-center gap-2.5 tabular-nums">
+                  <Phone className="w-4 h-4 text-[#FF5A1F] shrink-0" />
+                  <span>+7 (927) 629-55-60</span>
                 </li>
-                <li>
-                  <a
-                    href="mailto:edgardgannnn@yandex.ru"
-                    className="inline-flex items-center gap-2.5 hover:text-white transition-colors"
-                  >
-                    <Mail className="w-4 h-4 text-[#FF5A1F] shrink-0" />
-                    <span>edgardgannnn@yandex.ru</span>
-                  </a>
+                <li className="flex items-center gap-2.5">
+                  <Mail className="w-4 h-4 text-[#FF5A1F] shrink-0" />
+                  <span>edgardgannnn@yandex.ru</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-[#FF5A1F] shrink-0 mt-0.5" />
