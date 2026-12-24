@@ -938,7 +938,7 @@ export default function App() {
                     rel="noopener noreferrer"
                     aria-label="Написать в Telegram +7 927 629 55 60"
                     title="Telegram: +7 927 629 55 60"
-                    className="w-10 h-10 rounded-full bg-white hover:bg-[#FFF4EC] text-[#D8430A] flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-[#19212E] hover:bg-[#253042] text-white flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
                   >
                     <Send className="w-4.5 h-4.5 -translate-x-[1px] translate-y-[0.5px]" />
                   </a>
@@ -956,7 +956,7 @@ export default function App() {
                     }}
                     aria-label="Поделиться ссылкой на сайт"
                     title="Поделиться ссылкой на сайт"
-                    className="w-10 h-10 rounded-full bg-white/18 hover:bg-white text-white hover:text-[#D8430A] border border-white/30 backdrop-blur-sm flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-[#19212E] hover:bg-[#253042] text-white flex items-center justify-center shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
                   >
                     <Share2 className="w-4.5 h-4.5" />
                   </button>
