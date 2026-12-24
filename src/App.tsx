@@ -12,12 +12,16 @@ import {
   Flame,
   FolderKanban,
   LogOut,
+  Mail,
+  MapPin,
   Pencil,
   Phone,
   Plus,
   PlusCircle,
   Salad,
   Search,
+  Send,
+  Share2,
   SlidersHorizontal,
   Soup,
   Star,
@@ -755,7 +759,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-brand-surface text-brand-dark font-sans antialiased">
       {/* ВЕРХНЯЯ ПАНЕЛЬ */}
-      <div className="bg-brand-dark text-white text-xs py-2 px-4 hidden sm:block min-h-[32px]">
+      <div className="bg-[#19212E] text-white text-xs py-2 px-4 hidden sm:block min-h-[32px]">
         <div className="max-w-7xl mx-auto flex items-center justify-between" />
       </div>
 
@@ -1338,6 +1342,104 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {/* НИЖНЯЯ НАВИГАЦИЯ (ФУТЕР) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 pb-24 md:pb-8">
+        <footer className="bg-[#19212E] text-white rounded-[24px] px-6 sm:px-8 lg:px-10 py-10 shadow-soft">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-12">
+            {/* Бренд */}
+            <div>
+              <div className="inline-flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF6124] to-[#E84E0F] flex items-center justify-center shadow-sm shrink-0">
+                  <Flame className="w-5 h-5 text-white fill-white" />
+                </span>
+                <span className="text-xl font-extrabold tracking-tight">
+                  <span className="text-white">Мой </span>
+                  <span className="text-[#FF5A1F]">Хороший</span>
+                </span>
+              </div>
+              <p className="mt-4 text-sm text-[#98A4B3] leading-relaxed max-w-xs">
+                Сервис быстрой доставки вкусной и горячей еды в ваши организации. Радуем гостей с 2014 года.
+              </p>
+              <div className="mt-5 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setContactsModalOpen(true)}
+                  aria-label="Связаться с нами"
+                  className="w-9 h-9 rounded-full bg-white/5 hover:bg-[#E84E0F] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard
+                        .writeText(window.location.href)
+                        .then(() => showToast('Ссылка на сайт скопирована'))
+                        .catch(() => setContactsModalOpen(true));
+                    } else {
+                      setContactsModalOpen(true);
+                    }
+                  }}
+                  aria-label="Поделиться ссылкой на сайт"
+                  className="w-9 h-9 rounded-full bg-white/5 hover:bg-[#E84E0F] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Контакты */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+                Контакты
+              </h3>
+              <ul className="space-y-3 text-sm text-[#B8C2CF]">
+                <li>
+                  <a
+                    href="tel:+79276295560"
+                    className="inline-flex items-center gap-2.5 hover:text-white transition-colors tabular-nums"
+                  >
+                    <Phone className="w-4 h-4 text-[#FF5A1F] shrink-0" />
+                    <span>+7 (927) 629-55-60</span>
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="mailto:hello@vkusedet.ru"
+                    className="inline-flex items-center gap-2.5 hover:text-white transition-colors"
+                  >
+                    <Mail className="w-4 h-4 text-[#FF5A1F] shrink-0" />
+                    <span>hello@vkusedet.ru</span>
+                  </a>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#FF5A1F] shrink-0 mt-0.5" />
+                  <span>Саратов, ул. Сокурский тракт, 22А</span>
+                </li>
+              </ul>
+            </div>
+
+            {/* График работы */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+                График работы
+              </h3>
+              <div className="space-y-2.5 text-sm max-w-[260px]">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[#98A4B3]">Пн — Пт:</span>
+                  <span className="font-semibold text-white tabular-nums">8:00 – 18:00</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[#98A4B3]">Пт — Вс:</span>
+                  <span className="font-semibold text-white">Выходной</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </footer>
+      </div>
 
       {/* ПЛАВАЮЩАЯ КНОПКА РАСЧЁТА СТОИМОСТИ ДЛЯ МОБИЛЬНЫХ */}
       <div
