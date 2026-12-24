@@ -134,11 +134,11 @@ export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => loadSavedSession());
   const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(loadSavedSession()));
 
-  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
-  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_STORE_CATEGORIES);
-  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>(
-    DEFAULT_STORE_CATEGORIES
-  );
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
+  const [menuLoading, setMenuLoading] = useState(true);
+  const [menuError, setMenuError] = useState(false);
 
   const [estimateMap, setEstimateMap] = useState<Record<number, number>>(loadSessionEstimate);
   const [persons, setPersons] = useState<number>(1);
@@ -162,6 +162,7 @@ export default function App() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const adminBannerRef = useRef<HTMLElement>(null);
   const menuSectionRef = useRef<HTMLElement>(null);
+  const productsRef = useRef<Product[]>([]);
 
   const isAdmin = Boolean(authSession?.accessToken && authSession?.user?.email);
 
@@ -211,7 +212,10 @@ export default function App() {
   const fetchPublicMenu = useCallback(async () => {
     try {
       const res = await fetch('/api/menu', { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setMenuError((prev) => prev || productsRef.current.length === 0);
+        return;
+      }
       const data = (await res.json()) as {
         configured?: boolean;
         categories?: CategoryItem[];
@@ -220,14 +224,43 @@ export default function App() {
       if (typeof data.configured === 'boolean') {
         setSupabaseConfigured(data.configured);
       }
-      if (Array.isArray(data.categories) && (data.configured || data.categories.length > 0)) {
-        setCategories(data.categories.filter((c) => c.id !== 'all'));
+
+      const nextCategories = Array.isArray(data.categories)
+        ? data.categories.filter((c) => c.id !== 'all')
+        : [];
+      const nextProducts = Array.isArray(data.products) ? data.products : [];
+
+      if (data.configured === false) {
+        const fallbackCats =
+          nextCategories.length > 0 ? nextCategories : DEFAULT_STORE_CATEGORIES;
+        const fallbackProds = nextProducts.length > 0 ? nextProducts : DEFAULT_PRODUCTS;
+        setCategories(fallbackCats);
+        setProducts(fallbackProds);
+        productsRef.current = fallbackProds;
+        setCurrentCategory((prev) =>
+          fallbackCats.some((c) => c.id === prev) ? prev : fallbackCats[0]?.id || prev
+        );
+      } else {
+        setCategories(nextCategories);
+        setProducts(nextProducts);
+        productsRef.current = nextProducts;
+        if (nextCategories.length > 0) {
+          setCurrentCategory((prev) => {
+            const exists = nextCategories.some((c) => c.id === prev);
+            const isMangalSub =
+              ['shashlik', 'lula', 'grill_veg'].includes(prev) &&
+              nextCategories.some((c) => c.id === 'mangal_all');
+            return exists || isMangalSub ? prev : nextCategories[0].id;
+          });
+        }
       }
-      if (Array.isArray(data.products) && (data.configured || data.products.length > 0)) {
-        setProducts(data.products);
-      }
+      setMenuError(false);
     } catch {
-      // Keep current menu on transient network error
+      if (productsRef.current.length === 0) {
+        setMenuError(true);
+      }
+    } finally {
+      setMenuLoading(false);
     }
   }, []);
 
@@ -290,6 +323,9 @@ export default function App() {
       }
       if (Array.isArray(data.products)) {
         setProducts(data.products);
+        productsRef.current = data.products;
+        setMenuError(false);
+        setMenuLoading(false);
       }
     } catch {
       // Ignore error
@@ -1091,35 +1127,47 @@ export default function App() {
         <section id="catalog-menu" className="sticky top-[124px] md:top-[64px] z-30 scroll-mt-24 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-5">
           <div className="flex items-center justify-start gap-4 relative">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
-              {categoryBarItems.map((cat) => {
-                const active =
-                  searchQuery.trim() === '' &&
-                  (cat.id === 'mangal_all'
-                    ? isMangalActive
-                    : currentCategory === cat.id);
-                const baseClasses =
-                  'flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer select-none shadow-[0_2px_8px_rgba(20,20,20,0.04)]';
-                const stateClasses = active
-                  ? 'bg-[#141414] text-white border border-[#141414]'
-                  : 'bg-white text-[#262421] hover:bg-[#FFF4EC] hover:border-[#E84E0F]/40 border border-[#EAE6DF]';
+              {menuLoading ? (
+                <>
+                  {['w-32', 'w-32', 'w-24', 'w-24', 'w-24', 'w-28'].map((widthClass, idx) => (
+                    <div
+                      key={idx}
+                      aria-hidden="true"
+                      className={`h-[38px] ${widthClass} rounded-full skeleton-shimmer shrink-0`}
+                    />
+                  ))}
+                </>
+              ) : (
+                categoryBarItems.map((cat) => {
+                  const active =
+                    searchQuery.trim() === '' &&
+                    (cat.id === 'mangal_all'
+                      ? isMangalActive
+                      : currentCategory === cat.id);
+                  const baseClasses =
+                    'flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer select-none shadow-[0_2px_8px_rgba(20,20,20,0.04)]';
+                  const stateClasses = active
+                    ? 'bg-[#141414] text-white border border-[#141414]'
+                    : 'bg-white text-[#262421] hover:bg-[#FFF4EC] hover:border-[#E84E0F]/40 border border-[#EAE6DF]';
 
-                return (
-                  <button
-                    type="button"
-                    key={cat.id}
-                    onClick={() => {
-                      setSearchQuery('');
-                      selectCategory(cat.id as FilterCategory);
-                    }}
-                    className={`${baseClasses} ${stateClasses}`}
-                  >
-                    <span className={active ? 'text-white' : 'text-[#E84E0F]'}>
-                      {renderCategoryIcon(cat.id, 'w-4 h-4 shrink-0')}
-                    </span>
-                    <span>{cat.name}</span>
-                  </button>
-                );
-              })}
+                  return (
+                    <button
+                      type="button"
+                      key={cat.id}
+                      onClick={() => {
+                        setSearchQuery('');
+                        selectCategory(cat.id as FilterCategory);
+                      }}
+                      className={`${baseClasses} ${stateClasses}`}
+                    >
+                      <span className={active ? 'text-white' : 'text-[#E84E0F]'}>
+                        {renderCategoryIcon(cat.id, 'w-4 h-4 shrink-0')}
+                      </span>
+                      <span>{cat.name}</span>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </section>
@@ -1184,55 +1232,111 @@ export default function App() {
 
         {/* СЕТКА ТОВАРОВ */}
         <section ref={menuSectionRef} className="scroll-mt-32">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <div className="flex items-center gap-2.5">
-              {searchQuery.trim() === '' && (
-                <span className="w-8 h-8 rounded-full bg-[#FFF4EC] text-[#E84E0F] flex items-center justify-center shrink-0">
-                  {renderCategoryIcon(currentCategory, 'w-4 h-4')}
-                </span>
-              )}
-              <h2 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight">
-                {searchQuery.trim() !== ''
-                  ? `Поиск: «${searchQuery.trim()}»`
-                  : dynamicCategoryTitles[currentCategory] || 'Меню'}
-              </h2>
-              <span className="text-[11px] sm:text-xs font-semibold text-[#66625C] bg-[#EFECE6] px-2.5 py-0.5 rounded-full tabular-nums">
-                {filteredProducts.length} поз.
-              </span>
-            </div>
+          {menuLoading ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5" aria-hidden="true">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full skeleton-shimmer shrink-0" />
+                  <div className="h-7 w-40 rounded-full skeleton-shimmer" />
+                  <div className="h-5 w-14 rounded-full skeleton-shimmer" />
+                </div>
+                <div className="h-8 w-36 rounded-full skeleton-shimmer" />
+              </div>
 
-            <div className="flex items-center gap-2">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="text-xs font-semibold px-3.5 py-2 rounded-full border border-[#E8E4DC] bg-white text-[#2B2926] outline-none focus:border-[#E84E0F] cursor-pointer"
+              <div
+                aria-busy="true"
+                aria-label="Загрузка меню"
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5"
               >
-                <option value="popular">По популярности</option>
-                <option value="cheap">Сначала дешевле</option>
-                <option value="expensive">Сначала дороже</option>
-              </select>
-            </div>
-          </div>
-
-          {filteredProducts.length === 0 ? (
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white rounded-[26px] p-3 sm:p-4 shadow-card border border-gray-100/80 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="h-32 sm:h-36 rounded-2xl skeleton-shimmer mb-3" />
+                      <div className="h-4 w-3/4 rounded-full skeleton-shimmer mb-2" />
+                      <div className="h-2.5 w-full rounded-full skeleton-shimmer mb-1.5" />
+                      <div className="h-2.5 w-2/3 rounded-full skeleton-shimmer" />
+                    </div>
+                    <div className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+                      <div className="h-5 w-14 rounded-full skeleton-shimmer" />
+                      <div className="h-7 w-20 rounded-full skeleton-shimmer" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : menuError && products.length === 0 ? (
             <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
-              <div className="text-4xl mb-3">🔍</div>
-              <h3 className="text-lg font-bold text-gray-900">Ничего не нашлось</h3>
+              <div className="text-4xl mb-3">⚠️</div>
+              <h3 className="text-lg font-bold text-gray-900">Не удалось загрузить меню</h3>
               <p className="text-xs text-gray-500 mt-1 mb-4">
-                Попробуйте изменить запрос или сбросить фильтры
+                Проверьте подключение к интернету и попробуйте снова
               </p>
               <button
                 type="button"
                 onClick={() => {
-                  setSearchQuery('');
-                  if (categories[0]) selectCategory(categories[0].id);
+                  setMenuError(false);
+                  setMenuLoading(true);
+                  fetchPublicMenu();
                 }}
                 className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-full transition-colors"
               >
-                Сбросить поиск
+                Повторить
               </button>
             </div>
           ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div className="flex items-center gap-2.5">
+                  {searchQuery.trim() === '' && (
+                    <span className="w-8 h-8 rounded-full bg-[#FFF4EC] text-[#E84E0F] flex items-center justify-center shrink-0">
+                      {renderCategoryIcon(currentCategory, 'w-4 h-4')}
+                    </span>
+                  )}
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-brand-dark tracking-tight">
+                    {searchQuery.trim() !== ''
+                      ? `Поиск: «${searchQuery.trim()}»`
+                      : dynamicCategoryTitles[currentCategory] || 'Меню'}
+                  </h2>
+                  <span className="text-[11px] sm:text-xs font-semibold text-[#66625C] bg-[#EFECE6] px-2.5 py-0.5 rounded-full tabular-nums">
+                    {filteredProducts.length} поз.
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    className="text-xs font-semibold px-3.5 py-2 rounded-full border border-[#E8E4DC] bg-white text-[#2B2926] outline-none focus:border-[#E84E0F] cursor-pointer"
+                  >
+                    <option value="popular">По популярности</option>
+                    <option value="cheap">Сначала дешевле</option>
+                    <option value="expensive">Сначала дороже</option>
+                  </select>
+                </div>
+              </div>
+
+              {filteredProducts.length === 0 ? (
+                <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
+                  <div className="text-4xl mb-3">🔍</div>
+                  <h3 className="text-lg font-bold text-gray-900">Ничего не нашлось</h3>
+                  <p className="text-xs text-gray-500 mt-1 mb-4">
+                    Попробуйте изменить запрос или сбросить фильтры
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      if (categories[0]) selectCategory(categories[0].id);
+                    }}
+                    className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-full transition-colors"
+                  >
+                    Сбросить поиск
+                  </button>
+                </div>
+              ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
               {filteredProducts.map((item) => {
                 const qty = estimateMap[item.id] || 0;
@@ -1360,6 +1464,8 @@ export default function App() {
                 );
               })}
             </div>
+              )}
+            </>
           )}
         </section>
       </main>

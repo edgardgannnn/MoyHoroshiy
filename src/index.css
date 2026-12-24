@@ -149,6 +149,21 @@
   animation: brand-float 2.6s ease-in-out infinite;
 }
 
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #eceef1 25%, #f5f6f8 50%, #eceef1 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-flame-dance,
   .animate-icon-breathe,
@@ -156,7 +171,8 @@
   .animate-spark-rise,
   .animate-brand-shimmer,
   .animate-brand-float,
-  .animate-pulse-ring::before {
+  .animate-pulse-ring::before,
+  .skeleton-shimmer {
     animation: none;
   }
 }
