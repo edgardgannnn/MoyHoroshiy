@@ -925,10 +925,10 @@ export default function App() {
                 className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EF5217] via-[#E14A0E]/92 via-[46%] sm:via-[42%] to-[#C03B08]/15"
               />
               <div className="relative z-10 h-full flex flex-col justify-center p-6 sm:p-8 lg:p-10 max-w-[440px]">
-                <h2 className="text-[26px] sm:text-[32px] lg:text-[36px] font-extrabold text-white leading-[1.12] tracking-tight text-balance">
+                <h2 className="text-[26px] sm:text-[32px] lg:text-[36px] font-extrabold text-[#19212E] leading-[1.12] tracking-tight text-balance">
                   Горячие обеды с доставкой в офис и на дом
                 </h2>
-                <p className="mt-3 text-sm sm:text-[15px] font-medium text-white/95">
+                <p className="mt-3 text-sm sm:text-[15px] font-medium text-[#19212E]">
                   Мы находимся по адресу: Сокурский тракт 22А
                 </p>
                 <div className="mt-6 flex items-center gap-3">
