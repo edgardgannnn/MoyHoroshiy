@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import heroLunchBannerImg from './assets/images/hero_lunch_pleskavica_1798122777288.jpg';
+import heroMapPreviewImg from './assets/images/hero_map_preview_1797958980770.jpg';
 import {
   AdminDashboardView,
   AdminLoginView,
@@ -905,119 +907,163 @@ export default function App() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* ГЛАВНЫЕ ПРОМО-БАННЕРЫ */}
         <section className="mb-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-            <div className="h-full bg-gradient-to-br from-[#EF5217] via-[#E14A0E] to-[#C03B08] text-white p-6 sm:p-8 rounded-[28px] shadow-fire relative overflow-hidden flex flex-col justify-between min-h-[210px] group">
-              <div className="z-10 max-w-lg flex flex-col justify-between h-full">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 bg-[#EF6A37]/65 text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full backdrop-blur-md">
-                    <Flame className="w-3.5 h-3.5 fill-current" />
-                    <span>Организуем доставку еды в вашу организацию.</span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold mt-3 tracking-tight leading-tight">
-                    Звоните и мы подберем меню именно для вашей организации.
-                  </h2>
-                </div>
-                <div className="text-xs sm:text-[13px] font-medium text-white/95 mt-4 flex items-center gap-2.5 flex-wrap">
-                  <span>Нажмите, чтобы связаться с нами</span>
-                  <button
-                    type="button"
-                    onClick={() => setContactsModalOpen(true)}
-                    aria-label="Открыть контактные номера"
-                    className="inline-flex items-center justify-center w-8 h-8 bg-white text-[#E84E0F] hover:bg-[#FFF4EC] rounded-full shadow-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer"
-                  >
-                    <Phone className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="absolute -right-4 -bottom-6 text-[125px] opacity-25 group-hover:scale-110 group-hover:rotate-6 transition-transform duration-500 select-none">
-                🍢
-              </div>
-            </div>
-
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => setYandexModalOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setYandexModalOpen(true);
-                }
-              }}
-              aria-label="Открыть рейтинг и отзывы на Яндекс Картах"
-              className="h-full cursor-pointer bg-gradient-to-br from-[#201F1E] via-[#171615] to-[#0F0E0E] border border-white/10 text-white p-6 sm:p-8 rounded-[28px] shadow-soft relative overflow-hidden flex flex-col justify-between min-h-[210px] group"
-            >
-              <div className="z-10 flex flex-col justify-between h-full">
-                <div>
-                  <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/10 text-white text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full">
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="w-3.5 h-3.5 shrink-0"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
-                        fill="#FC3F1D"
-                      />
-                      <circle cx="12" cy="9" r="3" fill="#FFFFFF" />
-                    </svg>
-                    <span>Яндекс Карты · Домашняя Кухня</span>
-                  </div>
-
-                  <div className="mt-3.5 flex items-center gap-3.5">
-                    <span className="text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums leading-none text-white">
-                      5,0
-                    </span>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-0.5 text-[#F59E0B]" aria-label="Рейтинг 5 из 5">
-                        {Array.from({ length: 5 }).map((_, idx) => (
-                          <Star
-                            key={idx}
-                            className="w-4 h-4 sm:w-[18px] sm:h-[18px] fill-[#F59E0B] text-[#F59E0B]"
-                          />
-                        ))}
-                      </div>
-                      <p className="text-xs sm:text-[13px] font-medium text-[#D6D3CD] tabular-nums">
-                        138 отзывов • 317 оценок
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-white/90 group-hover:text-[#F59E0B] transition-colors">
-                    <span>Читать отзывы</span>
-                    <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
-                  </span>
-                  <a
-                    href="https://yandex.ru/profile/42729933887?lang=ru&utm_source=copy_link&utm_medium=social&utm_campaign=share"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2D2D2C] hover:bg-[#E84E0F] text-white text-xs font-medium transition-colors border border-white/15"
-                  >
-                    <span>На карте</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </div>
-
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-gradient-to-tr from-[#E84E0F]/15 via-[#F59E0B]/10 to-transparent blur-2xl group-hover:scale-110 transition-transform duration-500"
+          <div className="grid grid-cols-1 lg:grid-cols-[1.7fr_1fr] gap-4 items-stretch">
+            {/* Левый большой баннер */}
+            <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-[#EF5217] via-[#E14A0E] to-[#C03B08] min-h-[270px] lg:min-h-[304px] shadow-fire group">
+              <img
+                src={heroLunchBannerImg}
+                alt="Горячие обеды с доставкой в офис и на дом"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover object-right transition-transform duration-700 group-hover:scale-[1.03] select-none pointer-events-none"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute right-5 bottom-4 opacity-[0.07] group-hover:opacity-15 group-hover:scale-110 group-hover:rotate-6 transition-all duration-500 select-none"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#EF5217] via-[#E14A0E]/92 via-[46%] sm:via-[42%] to-[#C03B08]/15"
+              />
+              <div className="relative z-10 h-full flex flex-col justify-center p-6 sm:p-8 lg:p-10 max-w-[440px]">
+                <h2 className="text-[26px] sm:text-[32px] lg:text-[36px] font-extrabold text-white leading-[1.12] tracking-tight text-balance">
+                  Горячие обеды с доставкой в офис и на дом
+                </h2>
+                <p className="mt-3 text-sm sm:text-[15px] font-medium text-white/95">
+                  Мы находимся по адресу: Сокурский тракт 22А
+                </p>
+                <div className="mt-6 flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => setContactsModalOpen(true)}
+                    className="px-5 py-2.5 rounded-xl bg-white hover:bg-[#FFF4EC] text-[#D8430A] text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                  >
+                    Подобрать меню
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Правая колонка: два маленьких баннера с сохранённым заполнением */}
+            <div className="flex flex-col gap-4">
+              {/* Верхний правый баннер: Яндекс Карты */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setYandexModalOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setYandexModalOpen(true);
+                  }
+                }}
+                aria-label="Открыть рейтинг и отзывы на Яндекс Картах"
+                className="flex-1 min-h-[144px] cursor-pointer relative overflow-hidden rounded-[24px] bg-[#241C17] border border-white/10 text-white p-5 flex flex-col justify-between shadow-soft group"
               >
-                <Star className="w-24 h-24 fill-white text-white" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-[64%] overflow-hidden"
+                >
+                  <img
+                    src={heroMapPreviewImg}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-[70%_50%] transition-transform duration-500 group-hover:scale-105 select-none"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#241C17] via-[#241C17]/75 via-[30%] to-transparent" />
+                </div>
+
+                <div className="relative z-10 flex flex-col justify-between h-full">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-white/95">
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="w-3.5 h-3.5 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"
+                          fill="#FC3F1D"
+                        />
+                        <circle cx="12" cy="9" r="3" fill="#FFFFFF" />
+                      </svg>
+                      <span>Яндекс Карты · Домашняя Кухня</span>
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-3">
+                      <span className="text-3xl sm:text-[34px] font-extrabold tracking-tight tabular-nums leading-none text-white">
+                        5,0
+                      </span>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-0.5 text-[#F59E0B]" aria-label="Рейтинг 5 из 5">
+                          {Array.from({ length: 5 }).map((_, idx) => (
+                            <Star
+                              key={idx}
+                              className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]"
+                            />
+                          ))}
+                        </div>
+                        <p className="text-[11px] sm:text-xs font-medium text-[#E0DAD3] tabular-nums drop-shadow-sm">
+                          138 отзывов • 317 оценок
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-white/95 group-hover:text-[#F59E0B] transition-colors">
+                      <span>Читать отзывы</span>
+                      <span aria-hidden="true" className="transition-transform group-hover:translate-x-0.5">→</span>
+                    </span>
+                    <a
+                      href="https://yandex.ru/profile/42729933887?lang=ru&utm_source=copy_link&utm_medium=social&utm_campaign=share"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#241C17]/85 hover:bg-[#E84E0F] backdrop-blur-sm text-white text-[11px] font-medium transition-colors border border-white/20 whitespace-nowrap shrink-0"
+                    >
+                      <span>На карте</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              {/* Нижний правый баннер: доставка в организации */}
+              <div className="flex-1 min-h-[144px] relative overflow-hidden rounded-[24px] bg-gradient-to-br from-[#30241D] via-[#251C16] to-[#1D1611] border border-white/10 text-white p-5 flex flex-col justify-between shadow-soft group">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-[#E84E0F]/20 blur-2xl group-hover:scale-110 transition-transform duration-500"
+                />
+                <div className="pointer-events-none absolute right-3 bottom-1 text-[68px] opacity-[0.14] group-hover:scale-110 group-hover:rotate-6 transition-transform duration-500 select-none leading-none">
+                  🍢
+                </div>
+
+                <div className="relative z-10 flex flex-col justify-between h-full">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-[#F5A078]">
+                      <Flame className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <span>Организуем доставку еды в вашу организацию.</span>
+                    </div>
+                    <h2 className="text-[15px] sm:text-base font-bold mt-2 tracking-tight leading-snug text-white max-w-[300px]">
+                      Звоните и мы подберем меню именно для вашей организации.
+                    </h2>
+                  </div>
+
+                  <div className="text-[11px] sm:text-xs font-medium text-[#DED8D1] mt-3 flex items-center gap-2.5">
+                    <span>Нажмите, чтобы связаться с нами</span>
+                    <button
+                      type="button"
+                      onClick={() => setContactsModalOpen(true)}
+                      aria-label="Открыть контактные номера"
+                      className="inline-flex items-center justify-center w-7 h-7 bg-[#E84E0F] text-white hover:bg-[#D1430A] rounded-full shadow-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
         {/* МЕНЮ КАТЕГОРИЙ */}
-        <section className="sticky top-[124px] md:top-[64px] z-30 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-5">
+        <section id="catalog-menu" className="sticky top-[124px] md:top-[64px] z-30 scroll-mt-24 bg-brand-surface/95 backdrop-blur-xl py-3 -mx-4 px-4 mb-5">
           <div className="flex items-center justify-start gap-4 relative">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1">
               {categoryBarItems.map((cat) => {
