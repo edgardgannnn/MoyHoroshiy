@@ -815,7 +815,7 @@ export default function App() {
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.4, delay: 0.08 }}
                     >
-                      МОЙ
+                      Мой
                     </motion.span>
                     <motion.span
                       initial={{ opacity: 0, x: 6 }}
@@ -823,7 +823,7 @@ export default function App() {
                       transition={{ duration: 0.45, delay: 0.16 }}
                       className="bg-gradient-to-r from-[#C03B08] via-[#F26613] to-[#E84E0F] bg-clip-text text-transparent animate-brand-shimmer"
                     >
-                      ХОРОШИЙ
+                      Хороший
                     </motion.span>
                   </motion.span>
                   <motion.span
