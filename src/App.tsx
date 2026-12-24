@@ -1407,11 +1407,11 @@ export default function App() {
                 </li>
                 <li>
                   <a
-                    href="mailto:hello@vkusedet.ru"
+                    href="mailto:edgardgannnn@yandex.ru"
                     className="inline-flex items-center gap-2.5 hover:text-white transition-colors"
                   >
                     <Mail className="w-4 h-4 text-[#FF5A1F] shrink-0" />
-                    <span>hello@vkusedet.ru</span>
+                    <span>edgardgannnn@yandex.ru</span>
                   </a>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -1426,15 +1426,11 @@ export default function App() {
               <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
                 График работы
               </h3>
-              <div className="space-y-2.5 text-sm max-w-[260px]">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#98A4B3]">Пн — Пт:</span>
-                  <span className="font-semibold text-white tabular-nums">8:00 – 18:00</span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#98A4B3]">Пт — Вс:</span>
-                  <span className="font-semibold text-white">Выходной</span>
-                </div>
+              <div className="grid grid-cols-[auto_1fr] gap-x-8 gap-y-2.5 text-sm items-baseline">
+                <span className="text-[#98A4B3] whitespace-nowrap">Пн — Пт:</span>
+                <span className="font-semibold text-white tabular-nums whitespace-nowrap">8:00 – 18:00</span>
+                <span className="text-[#98A4B3] whitespace-nowrap">Сб — Вс:</span>
+                <span className="font-semibold text-white whitespace-nowrap">Выходной</span>
               </div>
             </div>
           </div>
