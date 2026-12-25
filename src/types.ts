@@ -16,6 +16,7 @@ export interface Product {
   badge?: string | null;
   popular?: number;
   desc?: string;
+  isAvailable?: boolean;
 }
 
 export interface CategoryItem {

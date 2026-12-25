@@ -10,6 +10,8 @@ import {
   Pencil,
   Plus,
   PlusCircle,
+  Power,
+  PowerOff,
   Search,
   ShieldCheck,
   Store,
@@ -557,6 +559,7 @@ interface AdminDashboardViewProps {
   onOpenStorefrontWithAdmin: () => void;
   onAddProduct: () => void;
   onEditProduct: (product: Product) => void;
+  onToggleAvailability: (id: number, isAvailable: boolean) => Promise<void>;
   onDeleteProduct: (id: number) => Promise<void>;
   onCreateCategory: (data: { name: string; icon: string; isVisible: boolean }) => Promise<void>;
   onUpdateCategory: (
@@ -575,6 +578,7 @@ export function AdminDashboardView({
   onOpenStorefrontWithAdmin,
   onAddProduct,
   onEditProduct,
+  onToggleAvailability,
   onDeleteProduct,
   onCreateCategory,
   onUpdateCategory,
@@ -585,8 +589,11 @@ export function AdminDashboardView({
   const [activeTab, setActiveTab] = useState<'products' | 'categories'>('products');
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'unavailable'>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeactivateProduct, setConfirmDeactivateProduct] = useState<Product | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const categoryNameMap = useMemo(() => {
     const map: Record<string, string> = {
@@ -600,9 +607,22 @@ export function AdminDashboardView({
     return map;
   }, [categories]);
 
+  const availabilityCounts = useMemo(() => {
+    let active = 0;
+    let unavailable = 0;
+    for (const p of products) {
+      if (p.isAvailable === false) unavailable += 1;
+      else active += 1;
+    }
+    return { active, unavailable };
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
+      const isAvail = p.isAvailable !== false;
+      if (filterStatus === 'active' && !isAvail) return false;
+      if (filterStatus === 'unavailable' && isAvail) return false;
       if (filterCat !== 'all') {
         if (filterCat === 'mangal_all') {
           if (!['mangal_all', 'shashlik', 'lula', 'grill_veg'].includes(p.category)) {
@@ -620,7 +640,7 @@ export function AdminDashboardView({
       }
       return true;
     });
-  }, [products, search, filterCat]);
+  }, [products, search, filterCat, filterStatus]);
 
   const handleConfirmDeleteProduct = async (id: number) => {
     setDeletingId(id);
@@ -629,6 +649,32 @@ export function AdminDashboardView({
       setConfirmDeleteId(null);
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleToggleAvailabilityClick = async (product: Product) => {
+    if (product.isAvailable !== false) {
+      setConfirmDeleteId(null);
+      setConfirmDeactivateProduct(product);
+      return;
+    }
+    setTogglingId(product.id);
+    try {
+      await onToggleAvailability(product.id, true);
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (!confirmDeactivateProduct) return;
+    const targetId = confirmDeactivateProduct.id;
+    setTogglingId(targetId);
+    try {
+      await onToggleAvailability(targetId, false);
+      setConfirmDeactivateProduct(null);
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -712,29 +758,77 @@ export function AdminDashboardView({
 
         {activeTab === 'products' ? (
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl p-3.5 border border-gray-200/70 flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Поиск блюда по названию или описанию..."
-                  className="w-full pl-10 pr-4 py-2 bg-gray-100 rounded-xl text-sm font-medium outline-none focus:bg-white focus:ring-2 focus:ring-brand/20"
-                />
+            <div className="bg-white rounded-2xl p-3.5 border border-gray-200/70 space-y-3">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Поиск блюда по названию или описанию..."
+                    className="w-full pl-10 pr-4 py-2 bg-gray-100 rounded-xl text-sm font-medium outline-none focus:bg-white focus:ring-2 focus:ring-brand/20"
+                  />
+                </div>
+                <select
+                  value={filterCat}
+                  onChange={(e) => setFilterCat(e.target.value)}
+                  className="px-3.5 py-2 bg-gray-100 rounded-xl text-xs sm:text-sm font-bold text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-brand/20"
+                >
+                  <option value="all">Все категории</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.icon} {cat.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                value={filterCat}
-                onChange={(e) => setFilterCat(e.target.value)}
-                className="px-3.5 py-2 bg-gray-100 rounded-xl text-xs sm:text-sm font-bold text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-brand/20"
-              >
-                <option value="all">Все категории</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.icon} {cat.name}
-                  </option>
-                ))}
-              </select>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilterStatus('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors tabular-nums ${
+                    filterStatus === 'all'
+                      ? 'bg-brand-dark text-white'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  Все ({products.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterStatus('active')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 tabular-nums ${
+                    filterStatus === 'active'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      filterStatus === 'active' ? 'bg-white' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span>Активно ({availabilityCounts.active})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterStatus('unavailable')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 tabular-nums ${
+                    filterStatus === 'unavailable'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-red-50 text-red-700 hover:bg-red-100'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      filterStatus === 'unavailable' ? 'bg-white' : 'bg-red-500'
+                    }`}
+                  />
+                  <span>Нет в наличии ({availabilityCounts.unavailable})</span>
+                </button>
+              </div>
             </div>
 
             {filteredProducts.length === 0 ? (
@@ -744,87 +838,158 @@ export function AdminDashboardView({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {filteredProducts.map((item) => (
-                  <div
-                    key={item.id}
-                    className="bg-white rounded-2xl p-3.5 border border-gray-200/70 flex items-center justify-between gap-3 shadow-xs"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-16 h-16 rounded-xl bg-orange-50 flex items-center justify-center shrink-0 overflow-hidden text-2xl">
-                        {item.image ? (
-                          <img
-                            src={item.image}
-                            alt={item.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          item.emoji || '🔥'
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-brand truncate">
-                          {categoryNameMap[item.category] || item.category}
+                {filteredProducts.map((item) => {
+                  const isAvail = item.isAvailable !== false;
+                  const isToggling = togglingId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-2xl p-3.5 border flex flex-col gap-3 shadow-xs transition-colors ${
+                        isAvail
+                          ? 'bg-white border-gray-200/70'
+                          : 'bg-gray-50/90 border-red-200/80'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-16 h-16 rounded-xl bg-orange-50 flex items-center justify-center shrink-0 overflow-hidden text-2xl transition-opacity ${
+                              isAvail ? '' : 'opacity-60 grayscale'
+                            }`}
+                          >
+                            {item.image ? (
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              item.emoji || '🔥'
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[11px] font-bold text-brand truncate">
+                                {categoryNameMap[item.category] || item.category}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${
+                                  isAvail
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-red-50 text-red-700 border-red-200'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isAvail ? 'bg-emerald-500' : 'bg-red-500'
+                                  }`}
+                                />
+                                {isAvail ? 'Активно' : 'Нет в наличии'}
+                              </span>
+                            </div>
+                            <h3
+                              className={`font-extrabold text-sm truncate mt-0.5 ${
+                                isAvail ? 'text-gray-900' : 'text-gray-500'
+                              }`}
+                            >
+                              {item.name}
+                            </h3>
+                            <div className="flex items-center gap-2 mt-0.5 tabular-nums">
+                              <span
+                                className={`font-black text-sm ${
+                                  isAvail ? 'text-gray-900' : 'text-gray-500'
+                                }`}
+                              >
+                                {item.price} ₽
+                              </span>
+                              {item.oldPrice && (
+                                <span className="text-xs text-gray-400 line-through">
+                                  {item.oldPrice} ₽
+                                </span>
+                              )}
+                              {item.weight && (
+                                <span className="text-[11px] text-gray-400">· {item.weight}</span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <h3 className="font-extrabold text-sm text-gray-900 truncate">
-                          {item.name}
-                        </h3>
-                        <div className="flex items-center gap-2 mt-0.5 tabular-nums">
-                          <span className="font-black text-sm text-gray-900">
-                            {item.price} ₽
-                          </span>
-                          {item.oldPrice && (
-                            <span className="text-xs text-gray-400 line-through">
-                              {item.oldPrice} ₽
-                            </span>
-                          )}
-                          {item.weight && (
-                            <span className="text-[11px] text-gray-400">· {item.weight}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onEditProduct(item)}
-                        title="Редактировать"
-                        className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-orange-100 hover:text-brand flex items-center justify-center text-gray-700 transition-colors"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-
-                      {confirmDeleteId === item.id ? (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            disabled={deletingId === item.id}
-                            onClick={() => handleConfirmDeleteProduct(item.id)}
-                            className="px-2.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-extrabold"
+                            onClick={() => onEditProduct(item)}
+                            title="Редактировать"
+                            className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-orange-100 hover:text-brand flex items-center justify-center text-gray-700 transition-colors"
                           >
-                            {deletingId === item.id ? '...' : 'Удалить'}
+                            <Pencil className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1.5 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold"
-                          >
-                            Нет
-                          </button>
+
+                          {confirmDeleteId === item.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={deletingId === item.id}
+                                onClick={() => handleConfirmDeleteProduct(item.id)}
+                                className="px-2.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-extrabold"
+                              >
+                                {deletingId === item.id ? '...' : 'Удалить'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1.5 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold"
+                              >
+                                Нет
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              title="Удалить"
+                              className="w-9 h-9 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
-                      ) : (
+                      </div>
+
+                      <div className="pt-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-gray-500">
+                          {isAvail
+                            ? 'Отображается в меню для клиентов'
+                            : 'Скрыто из меню и недоступно для заказа'}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(item.id)}
-                          title="Удалить"
-                          className="w-9 h-9 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center transition-colors"
+                          disabled={isToggling}
+                          onClick={() => handleToggleAvailabilityClick(item)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 shrink-0 disabled:opacity-60 ${
+                            isAvail
+                              ? 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200/80'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          }`}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          {isToggling ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : isAvail ? (
+                            <PowerOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Power className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {isToggling
+                              ? 'Сохранение...'
+                              : isAvail
+                                ? 'Деактивировать'
+                                : 'Активировать'}
+                          </span>
                         </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -841,6 +1006,52 @@ export function AdminDashboardView({
           </div>
         )}
       </main>
+
+      {confirmDeactivateProduct && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && togglingId === null) {
+              setConfirmDeactivateProduct(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        >
+          <div className="bg-white rounded-[28px] max-w-sm w-full p-6 shadow-2xl border border-gray-100">
+            <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
+              <PowerOff className="w-5 h-5" />
+            </div>
+            <h3 className="text-lg font-black text-gray-900 leading-snug">
+              Деактивировать блюдо?
+            </h3>
+            <p className="text-xs sm:text-sm text-gray-600 mt-2 leading-relaxed">
+              Блюдо <span className="font-bold text-gray-900">«{confirmDeactivateProduct.name}»</span>{' '}
+              временно скроется из клиентского меню и станет недоступно для заказа. Все данные и фото
+              сохранятся — его можно будет активировать в любой момент.
+            </p>
+            <div className="flex items-center gap-2.5 mt-5">
+              <button
+                type="button"
+                disabled={togglingId === confirmDeactivateProduct.id}
+                onClick={() => setConfirmDeactivateProduct(null)}
+                className="flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs sm:text-sm font-bold rounded-xl transition-colors"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={togglingId === confirmDeactivateProduct.id}
+                onClick={handleConfirmDeactivate}
+                className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+              >
+                {togglingId === confirmDeactivateProduct.id && (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                )}
+                <span>Да, отключить</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

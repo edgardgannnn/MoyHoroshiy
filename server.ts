@@ -141,6 +141,7 @@ function mapProductRow(row: ProductRow) {
     badge: row.badge || null,
     popular: row.popular ?? 90,
     desc: row.description || '',
+    isAvailable: row.is_available !== false,
   };
 }
 
@@ -566,7 +567,7 @@ export async function createApp() {
         client
           .from('products')
           .select(
-            'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+            'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
           )
           .order('popular', { ascending: false })
           .order('id', { ascending: false }),
@@ -688,7 +689,7 @@ export async function createApp() {
           popular: Number.isFinite(Number(body.popular)) ? Number(body.popular) : 95,
         })
         .select(
-          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
         )
         .single();
 
@@ -770,7 +771,7 @@ export async function createApp() {
         })
         .eq('id', productId)
         .select(
-          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description'
+          'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
         )
         .single();
 
@@ -795,6 +796,54 @@ export async function createApp() {
       res.status(500).json({ error: 'Ошибка сервера при обновлении блюда' });
     }
   });
+
+  app.patch(
+    '/api/admin/products/:id/availability',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const productId = Number(req.params.id);
+      if (!Number.isInteger(productId) || productId <= 0) {
+        res.status(400).json({ error: 'Некорректный ID блюда' });
+        return;
+      }
+
+      const { isAvailable } = (req.body || {}) as { isAvailable?: unknown };
+      if (typeof isAvailable !== 'boolean') {
+        res.status(400).json({ error: 'Передайте корректное значение доступности (isAvailable)' });
+        return;
+      }
+
+      try {
+        const client = req.userSupabase!;
+        const { data, error } = await client
+          .from('products')
+          .update({ is_available: isAvailable })
+          .eq('id', productId)
+          .select(
+            'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
+          )
+          .maybeSingle();
+
+        if (error) {
+          console.error('Toggle product availability error:', error);
+          res.status(403).json({
+            error: error.message || 'Не удалось изменить доступность блюда',
+          });
+          return;
+        }
+
+        if (!data) {
+          res.status(404).json({ error: 'Блюдо не найдено' });
+          return;
+        }
+
+        res.json({ product: mapProductRow(data) });
+      } catch (err) {
+        console.error('Toggle product availability handler error:', err);
+        res.status(500).json({ error: 'Ошибка сервера при изменении доступности блюда' });
+      }
+    }
+  );
 
   app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const productId = Number(req.params.id);

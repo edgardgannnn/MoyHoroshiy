@@ -135,6 +135,7 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState<boolean>(() => Boolean(loadSavedSession()));
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
@@ -228,7 +229,9 @@ export default function App() {
       const nextCategories = Array.isArray(data.categories)
         ? data.categories.filter((c) => c.id !== 'all')
         : [];
-      const nextProducts = Array.isArray(data.products) ? data.products : [];
+      const nextProducts = Array.isArray(data.products)
+        ? data.products.filter((p) => p.isAvailable !== false)
+        : [];
 
       if (data.configured === false) {
         const fallbackCats =
@@ -319,13 +322,9 @@ export default function App() {
       };
       if (Array.isArray(data.categories)) {
         setAdminCategories(data.categories);
-        setCategories(data.categories.filter((c) => c.isVisible !== false));
       }
       if (Array.isArray(data.products)) {
-        setProducts(data.products);
-        productsRef.current = data.products;
-        setMenuError(false);
-        setMenuLoading(false);
+        setAdminProducts(data.products);
       }
     } catch {
       // Ignore error
@@ -514,6 +513,46 @@ export default function App() {
     showToast(existingId ? '✅ Блюдо обновлено' : '✅ Новое блюдо добавлено в меню');
   };
 
+  const handleToggleProductAvailability = async (id: number, isAvailable: boolean) => {
+    const res = await adminFetch(`/api/admin/products/${id}/availability`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isAvailable }),
+    });
+    const body = (await res.json()) as { product?: Product; error?: string };
+    if (!res.ok || !body.product) {
+      const msg = body.error || 'Не удалось изменить доступность блюда';
+      showToast(`❌ ${msg}`);
+      throw new Error(msg);
+    }
+
+    const updatedProduct = body.product;
+    setAdminProducts((prev) =>
+      prev.map((item) => (item.id === id ? updatedProduct : item))
+    );
+    if (!isAvailable) {
+      setProducts((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        productsRef.current = next;
+        return next;
+      });
+      setEstimateMap((prev) => {
+        if (!(id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+      setSelectedProduct((prev) => (prev?.id === id ? null : prev));
+    }
+
+    await Promise.all([fetchPublicMenu(), fetchAdminMenu()]);
+    showToast(
+      isAvailable
+        ? `🟢 Блюдо «${updatedProduct.name}» снова активно в меню`
+        : `🔴 Блюдо «${updatedProduct.name}» временно отключено`
+    );
+  };
+
   const handleDeleteProduct = async (id: number) => {
     const res = await adminFetch(`/api/admin/products/${id}`, {
       method: 'DELETE',
@@ -596,6 +635,7 @@ export default function App() {
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
+      if (p.isAvailable === false) return false;
       if (query) {
         const matchName = p.name.toLowerCase().includes(query);
         const matchDesc = (p.desc || '').toLowerCase().includes(query);
@@ -623,7 +663,7 @@ export default function App() {
       const items: Array<Product & { qty: number }> = [];
 
       for (const [idStr, qty] of Object.entries(estimateMap)) {
-        const product = products.find((p) => p.id === Number(idStr));
+        const product = products.find((p) => p.id === Number(idStr) && p.isAvailable !== false);
         if (product && qty > 0) {
           portions += qty;
           total += product.price * qty;
@@ -634,7 +674,9 @@ export default function App() {
       const upsells = products
         .filter(
           (p) =>
-            (p.category === 'sauces' || p.category === 'drinks') && !estimateMap[p.id]
+            p.isAvailable !== false &&
+            (p.category === 'sauces' || p.category === 'drinks') &&
+            !estimateMap[p.id]
         )
         .slice(0, 4);
 
@@ -647,8 +689,52 @@ export default function App() {
       };
     }, [estimateMap, products]);
 
+  // Автоочистка устаревшей корзины и закрытие окна, если блюдо отключили
+  useEffect(() => {
+    if (menuLoading || menuError) return;
+    const availableIds = new Set(
+      products.filter((p) => p.isAvailable !== false).map((p) => p.id)
+    );
+
+    const removedIds = Object.keys(estimateMap)
+      .map(Number)
+      .filter((id) => !availableIds.has(id));
+    if (removedIds.length > 0) {
+      setEstimateMap((prev) => {
+        const copy = { ...prev };
+        for (const id of removedIds) {
+          delete copy[id];
+        }
+        return copy;
+      });
+      showToast('⚠️ Некоторые блюда из расчёта временно недоступны и были убраны');
+    }
+
+    if (selectedProduct && !availableIds.has(selectedProduct.id)) {
+      const unavailableName = selectedProduct.name;
+      setSelectedProduct(null);
+      showToast(`⚠️ Блюдо «${unavailableName}» временно недоступно для заказа`);
+    }
+  }, [estimateMap, menuError, menuLoading, products, selectedProduct, showToast]);
+
   const changeQty = useCallback(
     (id: number, delta: number) => {
+      if (delta > 0) {
+        const item = products.find((p) => p.id === id && p.isAvailable !== false);
+        if (!item) {
+          setEstimateMap((prev) => {
+            if (!(id in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[id];
+            return copy;
+          });
+          showToast('⚠️ Это блюдо сейчас недоступно для заказа');
+          return;
+        }
+        setEstimateMap((prev) => ({ ...prev, [id]: (prev[id] || 0) + delta }));
+        showToast(`🧮 Добавлено в расчёт: ${item.name}`);
+        return;
+      }
       setEstimateMap((prev) => {
         const nextQty = (prev[id] || 0) + delta;
         if (nextQty <= 0) {
@@ -658,10 +744,6 @@ export default function App() {
         }
         return { ...prev, [id]: nextQty };
       });
-      if (delta > 0) {
-        const item = products.find((p) => p.id === id);
-        if (item) showToast(`🧮 Добавлено в расчёт: ${item.name}`);
-      }
     },
     [products, showToast]
   );
@@ -674,21 +756,75 @@ export default function App() {
   const handleCopyEstimate = useCallback(async () => {
     if (estimateItems.length === 0) return;
 
+    // Свежая проверка доступности блюд перед формированием расчёта
+    let activeItems = estimateItems;
+    try {
+      const res = await fetch('/api/menu', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          configured?: boolean;
+          categories?: CategoryItem[];
+          products?: Product[];
+        };
+        if (Array.isArray(data.products)) {
+          const freshProducts = data.products.filter((p) => p.isAvailable !== false);
+          const freshMap = new Map(freshProducts.map((p) => [p.id, p]));
+          setProducts(freshProducts);
+          productsRef.current = freshProducts;
+          if (Array.isArray(data.categories)) {
+            setCategories(data.categories.filter((c) => c.id !== 'all'));
+          }
+
+          const unavailableNames: string[] = [];
+          const validNext: Array<Product & { qty: number }> = [];
+          for (const item of estimateItems) {
+            const freshItem = freshMap.get(item.id);
+            if (!freshItem) {
+              unavailableNames.push(item.name);
+            } else {
+              validNext.push({ ...freshItem, qty: item.qty });
+            }
+          }
+
+          if (unavailableNames.length > 0) {
+            setEstimateMap((prev) => {
+              const copy = { ...prev };
+              for (const item of estimateItems) {
+                if (!freshMap.has(item.id)) delete copy[item.id];
+              }
+              return copy;
+            });
+            showToast(
+              `⚠️ Убраны недоступные блюда: ${unavailableNames.join(', ')}. Проверьте расчёт.`
+            );
+            return;
+          }
+          activeItems = validNext;
+        }
+      }
+    } catch {
+      // Если сеть недоступна, используем уже проверенный локальный список
+    }
+
+    if (activeItems.length === 0) return;
+    const activeTotal = activeItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const activePortions = activeItems.reduce((sum, item) => sum + item.qty, 0);
+
     const lines = [
       'Расчёт стоимости меню «Мой хороший»:',
       '',
-      ...estimateItems.map(
+      ...activeItems.map(
         (item, idx) =>
           `${idx + 1}. ${item.name} — ${item.qty} шт. × ${item.price.toLocaleString('ru-RU')} ₽ = ${(item.price * item.qty).toLocaleString('ru-RU')} ₽`
       ),
       '',
-      `Всего позиций: ${distinctCount} (${totalPortions} порц.)`,
-      `Итоговая стоимость: ${finalTotal.toLocaleString('ru-RU')} ₽`,
+      `Всего позиций: ${activeItems.length} (${activePortions} порц.)`,
+      `Итоговая стоимость: ${activeTotal.toLocaleString('ru-RU')} ₽`,
     ];
 
     if (persons > 1) {
       lines.push(
-        `Количество человек: ${persons} (≈ ${Math.round(finalTotal / persons).toLocaleString('ru-RU')} ₽ / чел.)`
+        `Количество человек: ${persons} (≈ ${Math.round(activeTotal / persons).toLocaleString('ru-RU')} ₽ / чел.)`
       );
     }
 
@@ -696,9 +832,9 @@ export default function App() {
       await navigator.clipboard.writeText(lines.join('\n'));
       showToast('📋 Расчёт стоимости скопирован');
     } catch {
-      showToast(`Итого по расчёту: ${finalTotal.toLocaleString('ru-RU')} ₽`);
+      showToast(`Итого по расчёту: ${activeTotal.toLocaleString('ru-RU')} ₽`);
     }
-  }, [distinctCount, estimateItems, finalTotal, persons, showToast, totalPortions]);
+  }, [estimateItems, persons, showToast]);
 
   useEffect(() => {
     if (categories.length === 0) return;
@@ -758,11 +894,12 @@ export default function App() {
       <>
         <AdminDashboardView
           adminUser={authSession.user}
-          products={products}
+          products={adminProducts}
           categories={adminCategories}
           onOpenStorefrontWithAdmin={() => navigateTo('storefront')}
           onAddProduct={() => handleOpenEditor(null)}
           onEditProduct={(p) => handleOpenEditor(p)}
+          onToggleAvailability={handleToggleProductAvailability}
           onDeleteProduct={handleDeleteProduct}
           onCreateCategory={handleCreateCategory}
           onUpdateCategory={handleUpdateCategory}
@@ -1591,7 +1728,7 @@ export default function App() {
           <CategoryManagerModal
             isOpen={categoryManagerOpen}
             categories={adminCategories}
-            products={products}
+            products={adminProducts.length > 0 ? adminProducts : products}
             onClose={() => setCategoryManagerOpen(false)}
             onCreateCategory={handleCreateCategory}
             onUpdateCategory={handleUpdateCategory}
