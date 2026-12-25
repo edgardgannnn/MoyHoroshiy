@@ -1,5 +1,4 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { apiUrl } from './api';
 
 export interface PublicConfig {
   configured: boolean;
@@ -23,7 +22,7 @@ let inMemorySession: AuthSession | null = null;
 
 export async function getPublicConfig(): Promise<PublicConfig> {
   if (cachedConfig) return cachedConfig;
-  const res = await fetch(apiUrl('/api/public-config'));
+  const res = await fetch('/api/public-config');
   if (!res.ok) {
     throw new Error('Failed to load public config');
   }
