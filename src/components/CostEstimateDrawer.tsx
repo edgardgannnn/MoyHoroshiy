@@ -212,7 +212,7 @@ export function CostEstimateDrawer({
             )}
           </div>
 
-          <div className="p-5 border-t border-gray-100 bg-gray-50/80 space-y-4">
+          <div className="px-5 pt-5 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] border-t border-gray-100 bg-gray-50/80 space-y-4">
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-gray-500 text-xs">
                 <span>Выбрано блюд</span>

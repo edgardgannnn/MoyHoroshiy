@@ -291,6 +291,23 @@ export function MenuEditorModal({
     }
     if (uploadingPhoto || saving) return;
 
+    const trimmedImage = image.trim();
+    if (trimmedImage) {
+      const isRelative = trimmedImage.startsWith('/') && !trimmedImage.startsWith('//');
+      if (!isRelative) {
+        try {
+          const parsed = new URL(trimmedImage);
+          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            onNotify('Ссылка на фото должна начинаться с https:// или http://');
+            return;
+          }
+        } catch {
+          onNotify('Укажите корректную ссылку на фото (https:// или http://)');
+          return;
+        }
+      }
+    }
+
     const numOldPrice = Math.round(Number(oldPrice));
     setSaving(true);
     try {
@@ -302,7 +319,7 @@ export function MenuEditorModal({
           price: numPrice,
           oldPrice: numOldPrice > numPrice ? numOldPrice : null,
           emoji: emoji.trim() || '🔥',
-          image: image.trim() || null,
+          image: trimmedImage || null,
           badge: badge.trim() || null,
           desc: desc.trim(),
           popular: editingProduct?.popular ?? 95,

@@ -49,6 +49,25 @@ function createUserSupabase(accessToken: string): SupabaseClient {
   });
 }
 
+async function revokeAccessToken(accessToken: string): Promise<void> {
+  if (!accessToken || !isSupabaseConfigured) return;
+  if (serviceSupabase) {
+    await serviceSupabase.auth.admin.signOut(accessToken, 'local');
+    return;
+  }
+  const baseUrl = SUPABASE_URL.replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/auth/v1/logout?scope=local`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!response.ok && response.status !== 204 && response.status !== 401) {
+    console.error('Supabase token revoke returned status:', response.status);
+  }
+}
+
 interface CategoryRow {
   id: number;
   slug: string;
@@ -163,12 +182,70 @@ function slugifyCategory(input: string): string {
   return transliterated || `cat_${Date.now()}`;
 }
 
+function sanitizeImageUrl(raw: unknown): { value: string | null; valid: boolean } {
+  if (raw === null || raw === undefined) return { value: null, valid: true };
+  if (typeof raw !== 'string') return { value: null, valid: false };
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: null, valid: true };
+  if (trimmed.length > 2048) return { value: null, valid: false };
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return { value: trimmed, valid: true };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { value: null, valid: false };
+    }
+    return { value: parsed.toString(), valid: true };
+  } catch {
+    return { value: null, valid: false };
+  }
+}
+
+function hasValidImageMagicBytes(buffer: Buffer, mimetype: string): boolean {
+  if (!buffer || buffer.length < 12) return false;
+  switch (mimetype) {
+    case 'image/jpeg':
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case 'image/png':
+      return (
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case 'image/gif': {
+      const header = buffer.subarray(0, 6).toString('ascii');
+      return header === 'GIF87a' || header === 'GIF89a';
+    }
+    case 'image/webp':
+      return (
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    default:
+      return false;
+  }
+}
+
 function extractStoragePathFromPublicUrl(url: string | null | undefined): string | null {
   if (!url || !SUPABASE_URL) return null;
-  const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
-  const idx = url.indexOf(marker);
-  if (idx === -1) return null;
-  return decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+  try {
+    const parsedUrl = new URL(url);
+    const parsedSupabase = new URL(SUPABASE_URL);
+    if (parsedUrl.origin !== parsedSupabase.origin) return null;
+    const prefix = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+    if (!parsedUrl.pathname.startsWith(prefix)) return null;
+    const decoded = decodeURIComponent(parsedUrl.pathname.slice(prefix.length));
+    if (!decoded || decoded.includes('..') || decoded.startsWith('/')) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
 }
 
 function isProductInVisibleCategories(
@@ -209,8 +286,7 @@ async function verifyOwnerPermission(
   const userEmail = (user.email || '').trim().toLowerCase();
   const isEmailConfirmed = Boolean(
     user.email_confirmed_at ||
-      (user as { confirmed_at?: string | null }).confirmed_at ||
-      user.user_metadata?.email_verified
+      (user as { confirmed_at?: string | null }).confirmed_at
   );
 
   if (user.app_metadata && user.app_metadata.role === 'admin') {
@@ -242,10 +318,11 @@ async function verifyOwnerPermission(
       return false;
     }
 
+    const escapedEmail = userEmail.replace(/[\\%_]/g, '\\$&');
     const { data: emailRow, error: emailError } = await serviceSupabase
       .from('admin_users')
       .select('id, user_id')
-      .ilike('email', userEmail)
+      .ilike('email', escapedEmail)
       .maybeSingle();
 
     if (emailError) {
@@ -294,11 +371,12 @@ async function verifyOwnerPermission(
   }
 
   if (userEmail && isEmailConfirmed && ADMIN_EMAILS.includes(userEmail)) {
+    const escapedEmail = userEmail.replace(/[\\%_]/g, '\\$&');
     const { data: unboundSelfRow } = await userClient
       .from('admin_users')
       .select('id')
       .is('user_id', null)
-      .ilike('email', userEmail)
+      .ilike('email', escapedEmail)
       .maybeSingle();
 
     return Boolean(unboundSelfRow);
@@ -370,8 +448,47 @@ const upload = multer({
   },
 });
 
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 10;
+const MAX_REFRESH_ATTEMPTS = 30;
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().slice(0, 64);
+  }
+  return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function checkRateLimit(key: string, maxAttempts: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (rateLimitBuckets.size > 5000) {
+    for (const [k, v] of rateLimitBuckets.entries()) {
+      if (v.resetAt <= now) rateLimitBuckets.delete(k);
+    }
+  }
+  const existing = rateLimitBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxAttempts) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 export async function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/public-config', (_req, res) => {
@@ -451,13 +568,34 @@ export async function createApp() {
     }
 
     const { email, password } = (req.body || {}) as {
-      email?: string;
-      password?: string;
+      email?: unknown;
+      password?: unknown;
     };
 
-    const trimmedEmail = (email || '').trim().toLowerCase();
-    if (!trimmedEmail || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'Введите корректный email и пароль' });
+      return;
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password || trimmedEmail.length > 254 || password.length > 256) {
       res.status(400).json({ error: 'Введите email и пароль' });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`login:${ip}`, MAX_LOGIN_ATTEMPTS, LOGIN_WINDOW_MS);
+    const acctLimit = checkRateLimit(
+      `login:${ip}:${trimmedEmail}`,
+      MAX_LOGIN_ATTEMPTS,
+      LOGIN_WINDOW_MS
+    );
+    if (!ipLimit.allowed || !acctLimit.allowed) {
+      const retry = Math.max(ipLimit.retryAfterSec, acctLimit.retryAfterSec);
+      res.setHeader('Retry-After', String(retry));
+      res.status(429).json({
+        error: 'Слишком много попыток входа. Повторите позже.',
+      });
       return;
     }
 
@@ -469,7 +607,6 @@ export async function createApp() {
 
       if (error || !data.session || !data.user) {
         console.error('Supabase sign-in failed:', {
-          message: error?.message || 'No session returned',
           status: error?.status || null,
           code: error?.code || null,
         });
@@ -480,11 +617,16 @@ export async function createApp() {
       const userClient = createUserSupabase(data.session.access_token);
       const isOwner = await verifyOwnerPermission(data.user, userClient);
       if (!isOwner) {
+        await revokeAccessToken(data.session.access_token).catch((err) => {
+          console.error('Non-owner login revoke warning:', err);
+        });
         res.status(403).json({
           error: 'У этого аккаунта нет прав владельца сайта',
         });
         return;
       }
+
+      rateLimitBuckets.delete(`login:${ip}:${trimmedEmail}`);
 
       res.json({
         accessToken: data.session.access_token,
@@ -507,9 +649,17 @@ export async function createApp() {
       return;
     }
 
-    const { refreshToken } = (req.body || {}) as { refreshToken?: string };
-    if (!refreshToken) {
-      res.status(400).json({ error: 'Отсутствует refreshToken' });
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`refresh:${ip}`, MAX_REFRESH_ATTEMPTS, LOGIN_WINDOW_MS);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({ error: 'Слишком много запросов обновления сессии' });
+      return;
+    }
+
+    const { refreshToken } = (req.body || {}) as { refreshToken?: unknown };
+    if (typeof refreshToken !== 'string' || !refreshToken.trim() || refreshToken.length > 4096) {
+      res.status(400).json({ error: 'Отсутствует корректный refreshToken' });
       return;
     }
 
@@ -526,6 +676,9 @@ export async function createApp() {
       const userClient = createUserSupabase(data.session.access_token);
       const isOwner = await verifyOwnerPermission(data.user, userClient);
       if (!isOwner) {
+        await revokeAccessToken(data.session.access_token).catch((err) => {
+          console.error('Non-owner refresh revoke warning:', err);
+        });
         res.status(403).json({ error: 'Нет прав владельца' });
         return;
       }
@@ -543,6 +696,26 @@ export async function createApp() {
       console.error('Refresh error:', err);
       res.status(401).json({ error: 'Не удалось обновить сессию' });
     }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    if (!isSupabaseConfigured || !publicSupabase) {
+      res.json({ ok: true });
+      return;
+    }
+    const authHeader = req.headers.authorization;
+    const token =
+      authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.slice('Bearer '.length).trim()
+        : '';
+    if (token) {
+      try {
+        await revokeAccessToken(token);
+      } catch (err) {
+        console.error('Logout revoke warning:', err);
+      }
+    }
+    res.json({ ok: true });
   });
 
   app.get('/api/admin/me', requireAdmin, (req: AuthenticatedRequest, res) => {
@@ -602,6 +775,11 @@ export async function createApp() {
         return;
       }
 
+      if (!hasValidImageMagicBytes(req.file.buffer, req.file.mimetype)) {
+        res.status(400).json({ error: 'Файл не является корректным изображением JPG, PNG, WEBP или GIF' });
+        return;
+      }
+
       try {
         const extMap: Record<string, string> = {
           'image/jpeg': 'jpg',
@@ -624,7 +802,7 @@ export async function createApp() {
         if (error) {
           console.error('Supabase Storage upload error:', error);
           res.status(403).json({
-            error: `Ошибка загрузки в Supabase Storage: ${error.message}`,
+            error: 'Ошибка загрузки фотографии в хранилище',
           });
           return;
         }
@@ -655,14 +833,25 @@ export async function createApp() {
       popular?: number;
     };
 
-    const name = (body.name || '').trim();
-    const category = (body.category || '').trim();
+    const name = String(body.name || '').trim().slice(0, 160);
+    const category = String(body.category || '').trim().slice(0, 80);
     const price = Math.round(Number(body.price));
     const oldPriceRaw = body.oldPrice ? Math.round(Number(body.oldPrice)) : null;
-    const oldPrice = oldPriceRaw && oldPriceRaw > price ? oldPriceRaw : null;
+    const oldPrice =
+      oldPriceRaw && oldPriceRaw > price && oldPriceRaw <= 1000000 ? oldPriceRaw : null;
+    const imageCheck = sanitizeImageUrl(body.image);
+    const popularNum = Number(body.popular);
+    const popular = Number.isFinite(popularNum)
+      ? Math.max(0, Math.min(1000, Math.round(popularNum)))
+      : 95;
 
-    if (!name || !category || !Number.isFinite(price) || price <= 0) {
+    if (!name || !category || !Number.isFinite(price) || price <= 0 || price > 1000000) {
       res.status(400).json({ error: 'Укажите корректное название, категорию и цену блюда' });
+      return;
+    }
+
+    if (!imageCheck.valid) {
+      res.status(400).json({ error: 'Некорректная ссылка на изображение (разрешены http/https)' });
       return;
     }
 
@@ -681,12 +870,12 @@ export async function createApp() {
           category,
           price,
           old_price: oldPrice,
-          weight: (body.weight || '').trim(),
-          emoji: (body.emoji || '').trim() || '🔥',
-          image_url: body.image ? String(body.image).trim() : null,
-          badge: body.badge ? String(body.badge).trim() : null,
-          description: (body.desc || '').trim(),
-          popular: Number.isFinite(Number(body.popular)) ? Number(body.popular) : 95,
+          weight: String(body.weight || '').trim().slice(0, 60),
+          emoji: String(body.emoji || '').trim().slice(0, 16) || '🔥',
+          image_url: imageCheck.value,
+          badge: body.badge ? String(body.badge).trim().slice(0, 40) : null,
+          description: String(body.desc || '').trim().slice(0, 1500),
+          popular,
         })
         .select(
           'id, name, category, price, old_price, weight, emoji, image_url, badge, popular, description, is_available'
@@ -696,7 +885,7 @@ export async function createApp() {
       if (error || !data) {
         console.error('Insert product error:', error);
         res.status(403).json({
-          error: error?.message || 'Не удалось создать блюдо (проверьте RLS-политики)',
+          error: 'Не удалось создать блюдо',
         });
         return;
       }
@@ -710,7 +899,7 @@ export async function createApp() {
 
   app.put('/api/admin/products/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const productId = Number(req.params.id);
-    if (!Number.isFinite(productId) || productId <= 0) {
+    if (!Number.isInteger(productId) || productId <= 0) {
       res.status(400).json({ error: 'Некорректный ID блюда' });
       return;
     }
@@ -728,14 +917,25 @@ export async function createApp() {
       popular?: number;
     };
 
-    const name = (body.name || '').trim();
-    const category = (body.category || '').trim();
+    const name = String(body.name || '').trim().slice(0, 160);
+    const category = String(body.category || '').trim().slice(0, 80);
     const price = Math.round(Number(body.price));
     const oldPriceRaw = body.oldPrice ? Math.round(Number(body.oldPrice)) : null;
-    const oldPrice = oldPriceRaw && oldPriceRaw > price ? oldPriceRaw : null;
+    const oldPrice =
+      oldPriceRaw && oldPriceRaw > price && oldPriceRaw <= 1000000 ? oldPriceRaw : null;
+    const imageCheck = sanitizeImageUrl(body.image);
+    const popularNum = Number(body.popular);
+    const popular = Number.isFinite(popularNum)
+      ? Math.max(0, Math.min(1000, Math.round(popularNum)))
+      : 95;
 
-    if (!name || !category || !Number.isFinite(price) || price <= 0) {
+    if (!name || !category || !Number.isFinite(price) || price <= 0 || price > 1000000) {
       res.status(400).json({ error: 'Укажите корректное название, категорию и цену блюда' });
+      return;
+    }
+
+    if (!imageCheck.valid) {
+      res.status(400).json({ error: 'Некорректная ссылка на изображение (разрешены http/https)' });
       return;
     }
 
@@ -753,7 +953,7 @@ export async function createApp() {
         .eq('id', productId)
         .maybeSingle();
 
-      const nextImageUrl = body.image ? String(body.image).trim() : null;
+      const nextImageUrl = imageCheck.value;
 
       const { data, error } = await client
         .from('products')
@@ -762,12 +962,12 @@ export async function createApp() {
           category,
           price,
           old_price: oldPrice,
-          weight: (body.weight || '').trim(),
-          emoji: (body.emoji || '').trim() || '🔥',
+          weight: String(body.weight || '').trim().slice(0, 60),
+          emoji: String(body.emoji || '').trim().slice(0, 16) || '🔥',
           image_url: nextImageUrl,
-          badge: body.badge ? String(body.badge).trim() : null,
-          description: (body.desc || '').trim(),
-          popular: Number.isFinite(Number(body.popular)) ? Number(body.popular) : 95,
+          badge: body.badge ? String(body.badge).trim().slice(0, 40) : null,
+          description: String(body.desc || '').trim().slice(0, 1500),
+          popular,
         })
         .eq('id', productId)
         .select(
@@ -778,7 +978,7 @@ export async function createApp() {
       if (error || !data) {
         console.error('Update product error:', error);
         res.status(403).json({
-          error: error?.message || 'Не удалось обновить блюдо',
+          error: 'Не удалось обновить блюдо',
         });
         return;
       }
@@ -827,7 +1027,7 @@ export async function createApp() {
         if (error) {
           console.error('Toggle product availability error:', error);
           res.status(403).json({
-            error: error.message || 'Не удалось изменить доступность блюда',
+            error: 'Не удалось изменить доступность блюда',
           });
           return;
         }
@@ -847,7 +1047,7 @@ export async function createApp() {
 
   app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const productId = Number(req.params.id);
-    if (!Number.isFinite(productId) || productId <= 0) {
+    if (!Number.isInteger(productId) || productId <= 0) {
       res.status(400).json({ error: 'Некорректный ID блюда' });
       return;
     }
@@ -863,7 +1063,7 @@ export async function createApp() {
       const { error } = await client.from('products').delete().eq('id', productId);
       if (error) {
         console.error('Delete product error:', error);
-        res.status(403).json({ error: error.message || 'Не удалось удалить блюдо' });
+        res.status(403).json({ error: 'Не удалось удалить блюдо' });
         return;
       }
 
@@ -890,7 +1090,7 @@ export async function createApp() {
       isVisible?: boolean;
     };
 
-    const name = (body.name || '').trim();
+    const name = String(body.name || '').trim().slice(0, 80);
     if (!name) {
       res.status(400).json({ error: 'Укажите название категории' });
       return;
@@ -898,7 +1098,9 @@ export async function createApp() {
 
     try {
       const client = req.userSupabase!;
-      const baseSlug = body.slug ? slugifyCategory(body.slug) : slugifyCategory(name);
+      const baseSlug = body.slug
+        ? slugifyCategory(String(body.slug).slice(0, 80))
+        : slugifyCategory(name);
 
       const { data: existingSlugs } = await client
         .from('categories')
@@ -916,17 +1118,19 @@ export async function createApp() {
         (max, c) => Math.max(max, Number(c.sort_order) || 0),
         0
       );
+      const sortNum = Number(body.sortOrder);
+      const safeSortOrder =
+        body.sortOrder !== undefined && Number.isFinite(sortNum)
+          ? Math.max(0, Math.min(10000, Math.round(sortNum)))
+          : maxOrder + 1;
 
       const { data, error } = await client
         .from('categories')
         .insert({
           slug: finalSlug,
           name,
-          icon: (body.icon || '').trim() || '🍽️',
-          sort_order:
-            body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))
-              ? Number(body.sortOrder)
-              : maxOrder + 1,
+          icon: String(body.icon || '').trim().slice(0, 16) || '🍽️',
+          sort_order: safeSortOrder,
           is_visible: body.isVisible !== false,
         })
         .select('id, slug, name, icon, sort_order, is_visible')
@@ -934,7 +1138,7 @@ export async function createApp() {
 
       if (error || !data) {
         console.error('Insert category error:', error);
-        res.status(403).json({ error: error?.message || 'Не удалось создать категорию' });
+        res.status(403).json({ error: 'Не удалось создать категорию' });
         return;
       }
 
@@ -947,7 +1151,7 @@ export async function createApp() {
 
   app.put('/api/admin/categories/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const categoryDbId = Number(req.params.id);
-    if (!Number.isFinite(categoryDbId) || categoryDbId <= 0) {
+    if (!Number.isInteger(categoryDbId) || categoryDbId <= 0) {
       res.status(400).json({ error: 'Некорректный ID категории' });
       return;
     }
@@ -959,7 +1163,7 @@ export async function createApp() {
       isVisible?: boolean;
     };
 
-    const name = (body.name || '').trim();
+    const name = String(body.name || '').trim().slice(0, 80);
     if (!name) {
       res.status(400).json({ error: 'Название категории не может быть пустым' });
       return;
@@ -969,10 +1173,10 @@ export async function createApp() {
       const client = req.userSupabase!;
       const updatePayload: Record<string, unknown> = {
         name,
-        icon: (body.icon || '').trim() || '🍽️',
+        icon: String(body.icon || '').trim().slice(0, 16) || '🍽️',
       };
       if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
-        updatePayload.sort_order = Number(body.sortOrder);
+        updatePayload.sort_order = Math.max(0, Math.min(10000, Math.round(Number(body.sortOrder))));
       }
       if (body.isVisible !== undefined) {
         updatePayload.is_visible = Boolean(body.isVisible);
@@ -987,7 +1191,7 @@ export async function createApp() {
 
       if (error || !data) {
         console.error('Update category error:', error);
-        res.status(403).json({ error: error?.message || 'Не удалось обновить категорию' });
+        res.status(403).json({ error: 'Не удалось обновить категорию' });
         return;
       }
 
@@ -1000,7 +1204,7 @@ export async function createApp() {
 
   app.delete('/api/admin/categories/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const categoryDbId = Number(req.params.id);
-    if (!Number.isFinite(categoryDbId) || categoryDbId <= 0) {
+    if (!Number.isInteger(categoryDbId) || categoryDbId <= 0) {
       res.status(400).json({ error: 'Некорректный ID категории' });
       return;
     }
@@ -1038,7 +1242,7 @@ export async function createApp() {
       const { error } = await client.from('categories').delete().eq('id', categoryDbId);
       if (error) {
         console.error('Delete category error:', error);
-        res.status(403).json({ error: error.message || 'Не удалось удалить категорию' });
+        res.status(403).json({ error: 'Не удалось удалить категорию' });
         return;
       }
 
@@ -1049,9 +1253,9 @@ export async function createApp() {
     }
   });
 
-  // Unknown /api/* routes must return JSON 404 instead of falling through to SPA HTML.
-  app.use('/api', (req, res) => {
-    res.status(404).json({ error: `API-маршрут не найден: ${req.originalUrl}` });
+  // Unknown /api/* routes must return JSON 404 without reflecting request input.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API-маршрут не найден' });
   });
 
   if (process.env.NETLIFY) {
@@ -1093,6 +1297,25 @@ export async function createApp() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  // Catch malformed JSON bodies and unexpected errors without exposing stack traces.
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (
+      err &&
+      typeof err === 'object' &&
+      'type' in err &&
+      (err as { type?: string }).type === 'entity.parse.failed'
+    ) {
+      res.status(400).json({ error: 'Некорректный формат JSON в запросе' });
+      return;
+    }
+    console.error('Unhandled server error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  });
 
   return app;
 }

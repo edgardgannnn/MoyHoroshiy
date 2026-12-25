@@ -18,8 +18,7 @@ export interface AuthSession {
 
 let cachedConfig: PublicConfig | null = null;
 let browserClient: SupabaseClient | null = null;
-
-const SESSION_KEY = 'mh_owner_session';
+let inMemorySession: AuthSession | null = null;
 
 export async function getPublicConfig(): Promise<PublicConfig> {
   if (cachedConfig) return cachedConfig;
@@ -48,27 +47,9 @@ export async function getBrowserSupabase(): Promise<SupabaseClient | null> {
 }
 
 export function loadSavedSession(): AuthSession | null {
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (parsed && parsed.accessToken && parsed.user?.email) {
-      return parsed;
-    }
-  } catch {
-    // Ignore sessionStorage errors
-  }
-  return null;
+  return inMemorySession;
 }
 
 export function saveSession(session: AuthSession | null): void {
-  try {
-    if (!session) {
-      window.sessionStorage.removeItem(SESSION_KEY);
-    } else {
-      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    }
-  } catch {
-    // Ignore sessionStorage errors
-  }
+  inMemorySession = session;
 }

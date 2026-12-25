@@ -465,8 +465,18 @@ export default function App() {
   };
 
   const handleLogoutAdmin = () => {
+    const token = authSession?.accessToken;
+    if (token) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // Ignore network errors while clearing local session
+      });
+    }
     saveSession(null);
     setAuthSession(null);
+    setAdminProducts([]);
     setEditorOpen(false);
     setCategoryManagerOpen(false);
     navigateTo('storefront');
