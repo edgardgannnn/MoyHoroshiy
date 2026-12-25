@@ -59,7 +59,6 @@ import {
   saveSession,
 } from './lib/supabase';
 import type { CategoryItem, FilterCategory, Product, SortOption } from './types';
-import { apiUrl } from './lib/api';
 
 function isAdminLocation(): boolean {
   if (typeof window === 'undefined') return false;
@@ -213,7 +212,7 @@ export default function App() {
 
   const fetchPublicMenu = useCallback(async () => {
     try {
-      const res = await fetch(apiUrl('/api/menu'), { cache: 'no-store' });
+      const res = await fetch('/api/menu', { cache: 'no-store' });
       if (!res.ok) {
         setMenuError((prev) => prev || productsRef.current.length === 0);
         return;
@@ -271,7 +270,7 @@ export default function App() {
   const refreshAuthSession = useCallback(async (current: AuthSession): Promise<AuthSession | null> => {
     if (!current.refreshToken) return null;
     try {
-      const res = await fetch(apiUrl('/api/auth/refresh'), {
+      const res = await fetch('/api/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
@@ -294,13 +293,13 @@ export default function App() {
 
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${authSession.accessToken}`);
-      let res = await fetch(apiUrl(url), { ...init, headers });
+      let res = await fetch(url, { ...init, headers });
 
       if (res.status === 401 && authSession.refreshToken) {
         const refreshed = await refreshAuthSession(authSession);
         if (refreshed) {
           headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
-          res = await fetch(apiUrl(url), { ...init, headers });
+          res = await fetch(url, { ...init, headers });
         } else {
           saveSession(null);
           setAuthSession(null);
@@ -358,7 +357,7 @@ export default function App() {
       return;
     }
 
-    fetch(apiUrl('/api/admin/me'), {
+    fetch('/api/admin/me', {
       headers: { Authorization: `Bearer ${saved.accessToken}` },
     })
       .then(async (res) => {
@@ -444,7 +443,7 @@ export default function App() {
   }, [fetchPublicMenu, fetchAdminMenu, isAdmin]);
 
   const handleLoginOwner = async (email: string, password: string) => {
-    const res = await fetch(apiUrl('/api/auth/login'), {
+    const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -468,7 +467,7 @@ export default function App() {
   const handleLogoutAdmin = () => {
     const token = authSession?.accessToken;
     if (token) {
-      fetch(apiUrl('/api/auth/logout'), {
+      fetch('/api/auth/logout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {
@@ -770,7 +769,7 @@ export default function App() {
     // Свежая проверка доступности блюд перед формированием расчёта
     let activeItems = estimateItems;
     try {
-      const res = await fetch(apiUrl('/api/menu'), { cache: 'no-store' });
+      const res = await fetch('/api/menu', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as {
           configured?: boolean;
