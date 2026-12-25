@@ -18,6 +18,12 @@
   status = 200
   to = "/.netlify/functions/api/:splat"
 
+# Redirect the old private URL to the public storefront homepage.
+[[redirects]]
+  from = "/private"
+  to = "/"
+  status = 301
+
 # Let the React app handle frontend routes such as /admin.
 [[redirects]]
   from = "/*"
