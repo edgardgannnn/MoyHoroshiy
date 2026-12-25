@@ -826,7 +826,7 @@ export function AdminDashboardView({
                       filterStatus === 'unavailable' ? 'bg-white' : 'bg-red-500'
                     }`}
                   />
-                  <span>Нет в наличии ({availabilityCounts.unavailable})</span>
+                  <span>Скрыто ({availabilityCounts.unavailable})</span>
                 </button>
               </div>
             </div>
@@ -884,7 +884,7 @@ export function AdminDashboardView({
                                     isAvail ? 'bg-emerald-500' : 'bg-red-500'
                                   }`}
                                 />
-                                {isAvail ? 'Активно' : 'Нет в наличии'}
+                                {isAvail ? 'Активно' : 'Скрыто'}
                               </span>
                             </div>
                             <h3

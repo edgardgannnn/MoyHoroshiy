@@ -1456,23 +1456,35 @@ export default function App() {
               </div>
 
               {filteredProducts.length === 0 ? (
-                <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
-                  <div className="text-4xl mb-3">🔍</div>
-                  <h3 className="text-lg font-bold text-gray-900">Ничего не нашлось</h3>
-                  <p className="text-xs text-gray-500 mt-1 mb-4">
-                    Попробуйте изменить запрос или сбросить фильтры
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      if (categories[0]) selectCategory(categories[0].id);
-                    }}
-                    className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-full transition-colors"
-                  >
-                    Сбросить поиск
-                  </button>
-                </div>
+                searchQuery.trim() !== '' ? (
+                  <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
+                    <div className="text-4xl mb-3">🔍</div>
+                    <h3 className="text-lg font-bold text-gray-900">Ничего не нашлось</h3>
+                    <p className="text-xs text-gray-500 mt-1 mb-4">
+                      Попробуйте изменить запрос или сбросить фильтры
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        if (categories[0]) selectCategory(categories[0].id);
+                      }}
+                      className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white text-xs font-semibold rounded-full transition-colors"
+                    >
+                      Сбросить поиск
+                    </button>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-3xl p-10 text-center border border-gray-100">
+                    <div className="text-4xl mb-3">🍽️</div>
+                    <h3 className="text-lg font-bold text-gray-900">
+                      В этой категории сейчас нет доступных блюд
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Блюда временно скрыты — выберите другой раздел меню
+                    </p>
+                  </div>
+                )
               ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-5">
               {filteredProducts.map((item) => {
