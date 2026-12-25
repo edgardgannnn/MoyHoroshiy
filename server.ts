@@ -489,6 +489,23 @@ export async function createApp() {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
+  // Allow the GitHub Pages storefront to read the live Netlify API.
+  // Same-origin Netlify requests are unaffected; other origins receive no CORS permission.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin === 'https://edgardgannnn.github.io') {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/public-config', (_req, res) => {
